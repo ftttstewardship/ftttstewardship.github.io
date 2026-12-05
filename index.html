@@ -453,7 +453,8 @@ const undoState=()=>JSON.stringify({settings:S.settings,members:S.members,weeks:
 function undoTrack(){const now=undoState();if(undoSnap!==null&&now!==undoSnap){if(Date.now()-undoAt>800||!UNDO.length){UNDO.push(undoSnap);if(UNDO.length>40)UNDO.shift();}undoAt=Date.now();}undoSnap=now;undoBtn();}
 function undoBtn(){const b=document.getElementById('undoBtn');if(b)b.disabled=!UNDO.length;}
 async function undo(){if(!UNDO.length){note('沒有可以恢復的動作了。');return;}
-  const prev=JSON.parse(UNDO.pop());S={...S,...prev};migrate();undoSnap=undoState();
+  const prev=JSON.parse(UNDO.pop());const keepArc=S.settings.archive,keepDel=S.settings.arcDel;S={...S,...prev};S.settings.archive=keepArc;S.settings.arcDel=keepDel; // 上一動不會動到留檔清單
+  migrate();undoSnap=undoState();
   S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();
   renderAll();undoBtn();toast('已恢復上一動');}
 function toast(t){let d=document.getElementById('toast');if(!d){d=document.createElement('div');d.id='toast';d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2f3a4a;color:#fff;padding:8px 18px;border-radius:20px;font-size:14px;z-index:9999;transition:opacity .4s';document.body.appendChild(d);}d.textContent=t;d.style.opacity=1;clearTimeout(d._t);d._t=setTimeout(()=>d.style.opacity=0,1600);}
@@ -560,7 +561,7 @@ async function gsPoll(){
   try{const rev=await gsCall('getRev',PASS);if(rev!==gsRev&&idle()){const r=await gsCall('getState',PASS);if(gsAdopt(r.data,r.rev)){renderAll();setSync('☁ 已載入別人剛改的內容');}}}catch(e){}
 }
 /* ================= Firebase 雲端同步（GitHub 網頁版，和點心室同一個 Firebase 專案） ================= */
-let FB=null,fbKey='',fbLast={},fbTimer=null,fbBusy=false,fbDirty=false,fbPending=false,fbCore=null,fbWeeks=null;
+let FB=null,fbKey='',fbLast={},fbTimer=null,fbBusy=false,fbDirty=false,fbPending=false,fbCore=null,fbWeeks=null,fbApplied=false,fbNew=false;
 async function sha256(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}
 const fbRef=id=>id===''?FB.doc('rota/'+fbKey):FB.doc('rota/'+fbKey+'/weeks/'+id);
 function fbDocs(){const d={'':JSON.stringify({settings:S.settings,members:S.members})};S.weeks.forEach(w=>d[w.start]=JSON.stringify(w));return d;}
@@ -575,7 +576,7 @@ async function fbInit(){
     let snap;try{snap=await fbRef('').get();}catch(e){setSync('☁ 連不到雲端，資料先存在這台裝置');FB=null;return;}
     if(snap.exists){passSet(pass);break;}
     const a=await confirmBox('找不到這個通行碼的排表資料。請確認通行碼有沒有打錯。',[['retry','重新輸入'],['new','我是負責人：用這個通行碼建立排表']]);
-    if(a==='new'){passSet(pass);fbDirty=true;await fbPush();break;}
+    if(a==='new'){passSet(pass);fbNew=true;fbDirty=true;await fbPush();break;}
     pass='';
   }
   const fail=()=>setSync('☁ 雲端連線中斷，請重新整理頁面');
@@ -588,7 +589,7 @@ function fbApply(){
   if(fbDirty||fbBusy||!idle()){fbPending=true;return;}
   fbPending=false;
   let core,weeks;try{core=JSON.parse(fbCore);weeks=fbWeeks.map(([,t])=>JSON.parse(t));}catch(e){return;}
-  fbLast={'':fbCore};fbWeeks.forEach(([id,t])=>fbLast[id]=t);
+  fbLast={'':fbCore};fbWeeks.forEach(([id,t])=>fbLast[id]=t);fbApplied=true;
   const before=JSON.stringify(fbDocs());
   const keep=S.current;
   S={...S,settings:core.settings,members:core.members,weeks};
@@ -600,12 +601,47 @@ function fbApply(){
   setSync('☁ 已和雲端同步');
 }
 function fbSchedule(){if(!FB||!fbKey)return;fbDirty=true;setSync('☁ 儲存中…');clearTimeout(fbTimer);fbTimer=setTimeout(fbPush,1200);}
+// 合併別人同時的修改：只把「我這台改過的部分」寫上去，其他沿用雲端最新的（避免兩台同時存檔時互相蓋掉）
+const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function mergeCore(base,mine,remote){
+  const st={...remote.settings};
+  for(const k of new Set([...Object.keys(mine.settings||{}),...Object.keys(base.settings||{})])){
+    if(k==='archive'||k==='arcDel')continue;
+    if(!jeq((mine.settings||{})[k],(base.settings||{})[k])){if((mine.settings||{})[k]===undefined)delete st[k];else st[k]=mine.settings[k];}
+  }
+  const del=[...new Set([...(remote.settings?.arcDel||[]),...(mine.settings?.arcDel||[])])];
+  const am=new Map();[...(remote.settings?.archive||[]),...(mine.settings?.archive||[])].forEach(a=>{if(a&&a.id&&!del.includes(a.id))am.set(a.id,{...(am.get(a.id)||{}),...a});});
+  // 我這台改過週次的檔案，用我的
+  (mine.settings?.archive||[]).forEach(a=>{const b=(base.settings?.archive||[]).find(x=>x.id===a.id);if(b&&!jeq(a,b)&&am.has(a.id))am.set(a.id,a);});
+  st.archive=[...am.values()];st.arcDel=del;
+  const bm=new Map((base.members||[]).map(m=>[m.id,m])),mm=new Map((mine.members||[]).map(m=>[m.id,m]));
+  const out=[];const seen=new Set();
+  for(const m of remote.members||[]){seen.add(m.id);const b=bm.get(m.id),x=mm.get(m.id);
+    if(b&&!x)continue;                       // 我這台刪掉了
+    if(x&&(!b||!jeq(x,b)))out.push(x);else out.push(m);}
+  for(const m of mine.members||[]){if(!seen.has(m.id)&&!bm.has(m.id))out.push(m);} // 我這台新增的
+  return {settings:st,members:out};
+}
 async function fbPush(){
-  if(!FB||!fbKey)return; if(fbBusy){fbSchedule();return;} fbBusy=true;fbDirty=false;
+  if(!FB||!fbKey)return; if(fbBusy){fbSchedule();return;}
+  // 還沒載入過雲端資料前，不把這台裝置的舊資料推上去（以雲端為準）
+  if(!fbApplied&&!fbNew){fbDirty=false;fbPending=true;setTimeout(()=>fbApply(),300);return;}
+  fbBusy=true;fbDirty=false;
   try{
     const docs=fbDocs();
-    for(const [id,js] of Object.entries(docs)){if(fbLast[id]===js)continue;await fbRef(id).set({data:js,at:Date.now()});fbLast[id]=js;}
+    if(fbLast['']!==docs['']){
+      const ref=fbRef('');let merged=null;
+      await FB.runTransaction(async t=>{const d=await t.get(ref);
+        const remote=d.exists?JSON.parse(d.data().data):null,mine=JSON.parse(docs['']);
+        const base=fbLast['']?JSON.parse(fbLast['']):(remote||mine);
+        merged=remote?mergeCore(base,mine,remote):mine;
+        t.set(ref,{data:JSON.stringify(merged),at:Date.now()});});
+      const js=JSON.stringify(merged);fbLast['']=js;fbCore=js;
+      if(!jeq({settings:S.settings,members:S.members},merged)){S.settings=merged.settings;S.members=merged.members;reindex();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}renderAll();}
+    }
+    for(const [id,js] of Object.entries(docs)){if(id===''||fbLast[id]===js)continue;await fbRef(id).set({data:js,at:Date.now()});fbLast[id]=js;}
     for(const id of Object.keys(fbLast)){if(!(id in docs)){await fbRef(id).delete();delete fbLast[id];}}
+    fbNew=false;
     setSync('☁ 已存到雲端（大家都看得到）');
   }catch(e){fbDirty=true;setSync('☁ 儲存失敗，稍後會再試');setTimeout(fbSchedule,10000);}
   finally{fbBusy=false;}
@@ -1484,8 +1520,9 @@ async function arcUpload(files){
   let ok=0;const bad=[];setSync('☁ 留檔上傳中…');
   for(const x of list){
     try{const f=await shrinkImg(x.f);const b=await b64of(f);const n=Math.ceil(b.length/CH)||1;const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-      for(let k=0;k<n;k++)await arcCol().doc(id+'_'+k).set({data:b.slice(k*CH,(k+1)*CH),at:Date.now()});
-      ARC().push({id,name:f.name,type:f.type||'application/octet-stream',size:f.size,week:x.week,sem:semV,chunks:n,added:Date.now()});ok++;
+      const meta={id,name:f.name,type:f.type||'application/octet-stream',size:f.size,week:x.week,sem:semV,chunks:n,added:Date.now()};
+      for(let k=0;k<n;k++)await arcCol().doc(id+'_'+k).set(k?{data:b.slice(k*CH,(k+1)*CH),at:Date.now()}:{data:b.slice(0,CH),at:Date.now(),meta});
+      ARC().push(meta);save();ok++;
     }catch(e){bad.push(x.f.name);}
   }
   save();renderArc();
@@ -1504,12 +1541,35 @@ async function arcOpen(id,dl){const a=ARC().find(x=>x.id===id);if(!a)return;if(!
 async function arcDel(id){const A=ARC(),a=A.find(x=>x.id===id);if(!a)return;
   if(await confirmBox(`刪除留檔「${esc(a.name)}」？刪除後無法復原。`,[['ok','確定刪除'],['no','取消']])!=='ok')return;
   try{for(let k=0;k<a.chunks;k++)await arcCol().doc(a.id+'_'+k).delete();}catch(e){}
-  S.settings.archive=A.filter(x=>x.id!==id);save();renderArc();}
+  S.settings.archive=A.filter(x=>x.id!==id);S.settings.arcDel=[...(S.settings.arcDel||[]),id];save();renderArc();}
+function b64type(b){const h=String(b).slice(0,16);
+  if(h.startsWith('/9j/'))return ['image/jpeg','jpg'];if(h.startsWith('iVBOR'))return ['image/png','png'];if(h.startsWith('JVBER'))return ['application/pdf','pdf'];
+  if(h.startsWith('R0lG'))return ['image/gif','gif'];if(h.startsWith('UklG'))return ['image/webp','webp'];
+  if(h.startsWith('UEsDB')){let t='';try{t=atob(String(b).slice(0,8000).replace(/[^A-Za-z0-9+/]/g,'').slice(0,8000-8000%4));}catch(e){}
+    if(/xl\//.test(t))return ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx'];if(/word\//.test(t))return ['application/vnd.openxmlformats-officedocument.wordprocessingml.document','docx'];if(/ppt\//.test(t))return ['application/vnd.openxmlformats-officedocument.presentationml.presentation','pptx'];return ['application/zip','zip'];}
+  if(h.startsWith('0M8R'))return ['application/vnd.ms-excel','xls'];
+  return ['application/octet-stream','bin'];}
+async function arcFind(){
+  if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能找回檔案。');return;}
+  setSync('☁ 正在雲端尋找檔案…（檔案多會比較久）');
+  let q;try{q=await arcCol().get();}catch(e){setSync('');note('讀不到雲端的留檔，請確認網路後再試一次。');return;}
+  const have=new Set(ARC().map(a=>a.id)),gone=new Set(S.settings.arcDel||[]),G={};
+  q.docs.forEach(d=>{const m=d.id.match(/^(.+)_(\d+)$/);if(!m)return;const id=m[1],k=+m[2];if(have.has(id)||gone.has(id))return;
+    const x=G[id]=G[id]||{id,n:0,at:0,len:0,first:'',meta:null};const v=d.data();x.n=Math.max(x.n,k+1);x.at=Math.max(x.at,v.at||0);x.len+=String(v.data||'').length;if(k===0){x.first=v.data||'';x.meta=v.meta||null;}});
+  const L=Object.values(G).filter(x=>x.first).sort((a,b)=>a.at-b.at);
+  setSync('☁ 已連線');
+  if(!L.length){note('雲端裡沒有找到遺失的檔案，清單是完整的。');return;}
+  L.forEach((x,i)=>{if(x.meta){ARC().push({...x.meta,chunks:x.n});return;}
+    const [type,ext]=b64type(x.first);const dt=new Date(x.at||Date.now());const pad=n=>String(n).padStart(2,'0');
+    ARC().push({id:x.id,name:`找回的檔案 ${dt.getMonth()+1}-${pad(dt.getDate())} ${pad(dt.getHours())}${pad(dt.getMinutes())}（${i+1}）.${ext}`,type,size:Math.round(x.len*3/4),week:'',sem:S.settings.title||'',chunks:x.n,added:x.at||Date.now()});});
+  save();renderArc();
+  note(`找回 ${L.length} 個檔案，已放回清單。\n舊的檔案沒有存檔名，所以名稱會寫「找回的檔案＋上傳時間」；請點開確認內容，再用左邊的選單選週次。`);
+}
 function renderArc(){
   const A=ARC(),groups={};A.forEach(a=>{(groups[a.sem||'未分學期']=groups[a.sem||'未分學期']||[]).push(a);});
   const sems=Object.keys(groups).sort((x,y)=>Math.max(...groups[y].map(a=>a.added))-Math.max(...groups[x].map(a=>a.added)));
   const icon=t=>/^image\//.test(t)?'🖼':/pdf/.test(t)?'📕':/sheet|excel|csv/.test(t)?'📊':/word|document/.test(t)?'📄':'📎';
-  $('#arcBody').innerHTML=`<div class="bar"><b>學期留檔</b><span style="font-size:12px;color:#777">　把每週的表（PDF、照片、Excel…）丟進來保存就好，週次會從檔名自動判斷，不用另外填。可一次選多個檔。</span><span style="flex:1"></span><button class="b primary" data-act="arcAdd">＋ 上傳留檔</button></div>
+  $('#arcBody').innerHTML=`<div class="bar"><b>學期留檔</b><span style="font-size:12px;color:#777">　把每週的表（PDF、照片、Excel…）丟進來保存就好，週次會從檔名自動判斷，不用另外填。可一次選多個檔。</span><span style="flex:1"></span><button class="b" data-act="arcFind" title="雲端裡有、但清單上不見的檔案，找回來放回清單">🔍 找回遺失的檔案</button><button class="b primary" data-act="arcAdd">＋ 上傳留檔</button></div>
    ${FB&&fbKey?'':'<div style="color:#c01818;margin:6px 0">目前沒有連上雲端，留檔需要連線。</div>'}
    ${sems.length?sems.map(sm=>{const L=groups[sm].slice().sort((a,b)=>(a.week||'9')<(b.week||'9')?-1:(a.week||'9')>(b.week||'9')?1:a.added-b.added);
      return `<details ${sm===S.settings.title||sems.length===1?'open':''} style="margin:6px 0"><summary><b>${esc(sm)}</b>（${L.length} 個檔案）</summary><table class="arc"><tr><th>週次</th><th>檔案</th><th></th></tr>${L.map(a=>`<tr><td class="c"><select data-arcw="${a.id}" style="max-width:150px;font-size:12px">${weekOpts(a.week)}</select></td><td>${icon(a.type)} ${esc(a.name)}<br><small style="color:#777">${fsz(a.size)}・${new Date(a.added).toLocaleDateString('zh-TW')} 上傳</small></td><td class="c"><button class="b" data-act="arcOpen" data-id="${a.id}">打開</button> <button class="b" data-act="arcDl" data-id="${a.id}">下載</button> <button class="b danger" data-act="arcDel" data-id="${a.id}">刪</button></td></tr>`).join('')}</table></details>`;}).join(''):'<div style="color:#777;margin:20px 0;text-align:center">還沒有留檔。</div>'}
@@ -2197,6 +2257,7 @@ function act(a,el){
    case 'prevWeek':showPrev();break;
    case 'hoEdit':hoEdit=true;renderHandover();break;
    case 'calImport':$('#calFile').click();break;
+   case 'arcFind':arcFind();break;
    case 'arcAdd':if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能留檔。');break;}$('#arcFile').click();break;
    case 'arcOpen':arcOpen(el.dataset.id,false);break;
    case 'arcDl':arcOpen(el.dataset.id,true);break;
