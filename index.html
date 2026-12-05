@@ -66,7 +66,13 @@ td.orange{background:#ffe2c2}
 td.blue{color:#1747d1}
 .chg,.chg *{color:#d00!important}
 table.roster td,table.roster th{width:58px;height:20px;font-size:11.5px;padding:1px 2px}
-table.roster td.gray{background:#cfcfcf} table.roster td.green{background:#bfe8c4} table.roster td.sick{text-decoration:line-through;color:#999}
+table.roster td.gray{background:#cfe0ff} table.roster td.green{background:#bfe8c4} table.roster td.sick{text-decoration:line-through;color:#999}
+table.roster td.abS{background:#ffc2c2} table.roster td.abL{background:#ffe08a} table.roster td.gray.abS,table.roster td.gray.abL{box-shadow:inset 0 0 0 2px #6b8fd6}
+table.roster td.pick{cursor:pointer} table.roster td.pick:hover{outline:2px solid #3b6fd8}
+table.roster sup{font-size:8.5px;color:#a00;margin-left:1px}
+table.roster tr.cnt td{font-size:10px;color:#333;background:#f6f6f6;height:auto;line-height:1.25;white-space:normal}
+.pair .ab{display:block;font-size:9.5px;color:#c01818;font-weight:400;line-height:1.1}
+.abx label{display:inline-block;margin:2px 6px 2px 0}
 .legend{text-align:center;font-size:12px;color:#666;margin-top:4px}
 .legend span{display:inline-block;width:12px;height:12px;vertical-align:-2px;margin:0 3px 0 10px;border:1px solid #999}
 .sheet.i td.c{cursor:pointer;position:relative}
@@ -298,7 +304,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
     <button class="b primary" data-act="xlImport">📄 匯入 Excel 名單</button>
     <button class="b" data-act="xlTemplate">下載 Excel 範本</button>
-    <span style="color:#777">Excel 第一列放欄位名稱（至少要有「姓名」）。灰底＝樓長（實習／正式）。改完自動儲存。</span>
+    <span style="color:#777">Excel 第一列放欄位名稱（至少要有「姓名」）。藍底＝樓長（實習／正式）。改完自動儲存。</span>
   </div>
   <div id="rosterBody"></div>
 </section>
@@ -620,12 +626,35 @@ function mealIssues(c,P,d,m,g){
   return out;
 }
 
+/* ---- 生病／請假（每週） ---- */
+const PER=['早上','中午／下午','晚上'];
+function absOf(w,id){const a=(w.absent||{})[id];return a&&a.t?a:null;}
+function absHits(a,d,p){if(!a)return false;if(a.days.length&&!a.days.includes(d))return false;return p===undefined||!a.pers.length||a.pers.includes(p);}
+function absTxt(a){return `${a.t==='sick'?'生病':'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
+function absIn(w,g,d,meal){return S.members.filter(m=>m.group===g&&absHits(absOf(w,m.id),d,meal));}
+const hostPer=s=>s<=1?0:s<=4?1:2;
+async function absentEdit(id){
+  const w=cur(),m=MID[id];if(!m)return;const a=absOf(w,id)||{t:'',days:[],pers:[],note:''};
+  const ck=(name,v,on,l)=>`<label><input type="checkbox" name="${name}" value="${v}" ${on?'checked':''}> ${l}</label>`;
+  const html=`<b>${esc(m.name)}</b>（${m.group}組）　${ymd(w.start)} 這週<div class="abx" style="margin-top:8px">
+   <div><label><input type="radio" name="abT" value="" ${!a.t?'checked':''}> 正常</label><label><input type="radio" name="abT" value="sick" ${a.t==='sick'?'checked':''}> <span style="background:#ffc2c2;padding:0 4px">生病</span></label><label><input type="radio" name="abT" value="leave" ${a.t==='leave'?'checked':''}> <span style="background:#ffe08a;padding:0 4px">請假</span></label></div>
+   <div style="margin-top:6px">哪天（選填，不選＝整週）：<br>${DAYS.map((x,d)=>ck('abD',d,a.days.includes(d),'週'+x)).join('')}</div>
+   <div style="margin-top:6px">時段（選填，不選＝整天）：<br>${PER.map((x,p)=>ck('abP',p,a.pers.includes(p),x)).join('')}</div>
+   <div style="margin-top:6px">備註：<input type="text" id="abN" value="${esc(a.note)}" style="width:70%" placeholder="例如：發燒、返鄉"></div></div>`;
+  const r=await confirmBox(html,[['ok','儲存'],['no','取消']]);if(r!=='ok')return;
+  const box=$('#cfmBody');const t=(box.querySelector('input[name=abT]:checked')||{}).value||'';
+  w.absent=w.absent||{};
+  if(!t)delete w.absent[id];
+  else w.absent[id]={t,days:[...box.querySelectorAll('input[name=abD]:checked')].map(x=>+x.value),pers:[...box.querySelectorAll('input[name=abP]:checked')].map(x=>+x.value),note:$('#abN').value.trim()};
+  save();renderWeek();
+}
 function kitIssues(c,P,d,t,id){
   const m=MID[id]; if(!m) return [HARD('名單中找不到此人')];
   if(!c.groups.includes(m.group)) return [HARD('尚未分組')];
   const out=[];const want=kitGender(c,d,t);
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}（與上週相反）`));
   if(m.sick) out.push(HARD('身體不適'));
+  {const a=absOf(c.w,id);if(absHits(a,d,t===0?1:2))out.push(HARD(a.t==='sick'?'當天生病':'當天請假'));}
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(hasMeal(P,d,m.group)) out.push(HARD('當天組別有飯食服事'));
   if(c.sp.includes(m.group)&&d===0) out.push(HARD(`週一不排${c.spStr}組`));
@@ -645,6 +674,7 @@ function hostIssues(c,P,d,s,id){
   const out=[];const w=c.w;const want=w.cfg.hostGender[d][s];const n=s+1;
   const rd=(w.cfg.flags.outreach&&d===3)?2:d; const sp=c.sp.includes(m.group);
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}`));
+  {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD(a.t==='sick'?'當天生病':'當天請假'));}
   if(m.sick) out.push(HARD('身體不適'));
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(m.floor==3&&!(d===1&&n>=3)) out.push(HARD('退休樓長只能排週二#3起'));
@@ -866,7 +896,7 @@ function mealTable(w,o,r){
       const key=`m-${d}-${m}`,gs=w.meals[d][m],cap=effMealCap(w,d,m),note=(w.cellTime||{})[key]||w.cfg.mealNote[d][m];
       if(cap===0&&!gs.length){h+='<td class="x"></td>';continue;}
       const badG=new Set((r&&r.list||[]).filter(x=>x.key===key).map(x=>(x.where.match(/ ([A-Z])組$/)||[])[1]).filter(Boolean));
-      h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>`<span class="${badG.has(g)?'bad':''}">${g}</span>`).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
+      h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>{const n=o.i?absIn(w,g,d,m).length:0;return `<span class="${badG.has(g)?'bad':''}">${g}${n?`<i class="ab">缺${n}</i>`:''}</span>`;}).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
     }
     h+='</tr>';
   }
@@ -877,13 +907,16 @@ function rosterTable(w,inter){
   const col=G.map(g=>({M:S.members.filter(m=>m.group===g&&m.gender==='M'),F:S.members.filter(m=>m.group===g&&m.gender==='F')}));
   const maxM=Math.max(0,...col.map(x=>x.M.length)),maxF=Math.max(0,...col.map(x=>x.F.length));
   const cell=(m,mark)=>{if(!m)return '<td></td>';const cls=[];
-    if(inter){if(m.floor==1||m.floor==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');}
-    return `<td class="${cls.join(' ')}">${m.leader?mark:''}${esc(fmtName(m.name))}</td>`;};
+    const ab=absOf(w,m.id);
+    if(inter){if(m.floor==1||m.floor==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');if(ab)cls.push(ab.t==='sick'?'abS':'abL');cls.push('pick');}
+    return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記生病／請假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
   let h=`<table class="t roster"><tr>${G.map(g=>`<th>${g}組</th>`).join('')}</tr>`;
   for(let i=0;i<maxM;i++) h+='<tr>'+col.map(x=>cell(x.M[i],'※')).join('')+'</tr>';
   for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'●')).join('')+'</tr>';
-  h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
-  if(inter) h+='<div class="legend"><span style="background:#cfcfcf"></span>樓長（實習／正式）<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適</div>';
+  if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>m.floor==1||m.floor==2).length;const ab=all.filter(m=>absOf(w,m.id)||m.sick).length;
+      return `<td>共${all.length}・樓長${fl}<br><b style="color:${ab?'#c01818':'#1d6b33'}">缺${ab}</b>・可${all.length-fl-ab}</td>`;}).join('')+'</tr></table>';}
+  else h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
+  if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>生病<span style="background:#ffe08a"></span>請假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適　<b>點名字可標記生病／請假</b>（小字＝哪幾天）；最下列：缺＝生病請假，可＝扣掉樓長和缺席</div>';
   return h;
 }
 function kitTable(w,o){
@@ -1467,7 +1500,7 @@ function renderRoster(){
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
   let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長<br>※●</th><th>樓長</th><th>期別</th><th>已婚</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfcfcf':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習'],[2,'正式'],[3,'退休']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${cb(m,'married')}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習'],[2,'正式'],[3,'退休']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${cb(m,'married')}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   $('#rosterBody').innerHTML=html+'</table>';
 }
 function renderSettings(){
@@ -1643,6 +1676,7 @@ function act(a,el){
    case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)});save();renderWeek();break;
    case 'unpublish':w.published=null;save();renderWeek();break;
    case 'goto':openPicker(el.dataset.k);break;
+   case 'absent':absentEdit(el.dataset.ab);break;
    case 'cand':{const v=el.dataset.v,s=PK.sel;if(s.includes(v))PK.sel=s.filter(x=>x!==v);else if(PK.cap===1)PK.sel=[v];else if(s.length<PK.cap)s.push(v);else{s.pop();s.push(v);}renderPicker();break;}
    case 'pkOk':pickerOk();break;
    case 'pkClear':PK.sel=[];renderPicker();break;
