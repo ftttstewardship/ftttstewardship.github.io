@@ -44,6 +44,13 @@ table.host th.lbl{width:76px;font-size:11.5px} table.host td,table.host th:not(.
 td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 calc(50% - .6px),#222 calc(50% + .6px),transparent calc(50% + .6px))}
 .pair{display:flex;justify-content:space-around;font-weight:600}
 .note{color:#d00;font-size:10px}
+.actin{min-width:220px;flex:0 1 320px;border:1px solid #e0b100;background:#fffbe6;border-radius:6px;padding:4px 8px;font-size:13px}
+table.act td.n input{width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:3px 6px;font-size:13px}
+table.act{border-collapse:collapse;background:var(--card);width:100%;font-size:13.5px}
+table.act th,table.act td{border:1px solid #ccc;padding:3px 6px;text-align:center;white-space:nowrap}
+table.act td.n{width:100%;text-align:left}
+table.act tr.cur td{background:#fff3c4}
+table.act tr.has td.n input{background:#fffbe6;border-color:#e0b100}
 .semrow{background:#f4f6fa;border-radius:8px;padding:6px 8px;margin:4px 0}
 .semrow input[type=date]{font-size:13px}
 .foot{color:#d00;font-size:11px;font-weight:600;width:640px;margin:3px auto 0}
@@ -231,6 +238,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button data-tab="groups">輔訓分組</button>
     <button data-tab="hist">服事紀錄</button>
     <button data-tab="post">貼表輪值</button>
+    <button data-tab="acts">特殊行動排法</button>
     <button data-tab="handover">交接職責</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
@@ -240,6 +248,7 @@ table.sg .stm{font-size:11px;color:#333}
 <section class="tab on noprint" id="tab-week">
   <div class="bar">
     <b>週次</b> <select id="weekSel"></select>
+    <input type="text" id="actNoteWk" class="actin" placeholder="本週特殊行動（例如：加強開展週）">
     <button class="b" data-act="newWeek">＋ 建立下一週</button>
     <button class="b danger" data-act="delWeek">刪除此週</button>
     <button class="b" data-act="prevWeek">查看上週</button>
@@ -300,6 +309,8 @@ table.sg .stm{font-size:11px;color:#333}
   </div>
 </section>
 <section class="tab noprint" id="tab-post"><div class="ho" style="max-width:1000px" id="postBody"></div></section>
+<section class="tab noprint" id="tab-acts"><div class="ho" id="actBody"></div></section>
+<input type="file" id="calFile" multiple style="display:none">
 <section class="tab noprint" id="tab-handover"><div class="ho" id="hoBody"></div></section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
@@ -1022,6 +1033,7 @@ function cfgHTML(w){
 function renderWeek(){
   const w=cur();
   $('#weekSel').innerHTML=S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${wkPre(x.start)}${ymd(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('');
+  {const e=$('#actNoteWk');if(e&&document.activeElement!==e)e.value=actNote(w.start);}
   $('#pubInfo').innerHTML=w.published?`已標記公告。之後修改的格子會以紅字列印。<a href="#" data-act="unpublish">取消標記</a>`:'';
   $('#cfgBody').innerHTML=cfgHTML(w);
   const r=checkAll(w);
@@ -1107,7 +1119,7 @@ function renderGW(){
   const dates=[0,1,2,3,4,5,6].map(d=>md(addDays(w.start,d)));
   const head=`<thead><tr><th></th>${DAYS.map(x=>`<th>${x}</th>`).join('')}</tr></thead>`;
   const dRow=t=>`<tr><th class="t">${W}${t}</th>${dates.map(x=>`<td>${x}</td>`).join('')}</tr>`;
-  let h=`<div class="gwhead"><b>週次：</b><select id="gwWeek">${S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${wkPre(x.start)}${md(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('')}</select><button class="b" data-act="newWeek">＋ 建立下一週</button><span style="font-size:12px;color:#777">點格子即可改；橘色＝有服事。這裡改的和「本週排表」的時段設定是同一份。</span></div>
+  let h=`<div class="gwhead"><b>週次：</b><select id="gwWeek">${S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${wkPre(x.start)}${md(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('')}</select><button class="b" data-act="newWeek">＋ 建立下一週</button><input type="text" class="actin" data-actw="${w.start}" value="${esc(actNote(w.start))}" placeholder="本週特殊行動"><span style="font-size:12px;color:#777">點格子即可改；橘色＝有服事。這裡改的和「本週排表」的時段設定是同一份。</span></div>
   <div style="overflow-x:auto"><table class="gw">${head}<tbody>${dRow('飯食組')}`;
   for(let m=0;m<3;m++){h+=`<tr><th>${['早餐','中餐','晚餐'][m]}</th>`;
     for(let d=0;d<7;d++){const v=effMealCap(w,d,m),lockd=cfg.flags.outreach&&d===3&&m===2;
@@ -1378,7 +1390,90 @@ const weekNo=start=>Math.floor(dayDiff(start,PT().w1)/7)+1;
 const snapMon=d=>{const k=((dayDiff(d,'2026-12-07')%7)+7)%7;return addDays(d,-k);};
 const semWeeks=()=>{const p=PT();return p.end?weekNo(p.end):0;};
 const wkLbl=start=>{const n=weekNo(start);if(n<0)return '';const N=semWeeks();return 'W'+n+(N&&n>N?'（學期後）':'');};
-const wkPre=start=>{const l=wkLbl(start);return l?l+'　':'';};
+const wkPre=start=>{const l=wkLbl(start),n=actNote(start);return (l?l:'')+(n?'【'+(n.length>12?n.slice(0,12)+'…':n)+'】':'')+(l||n?'　':'');};
+/* ---- 特殊行動：週次備註、排法、匯入行事曆 ---- */
+const ACT_RULES_DEFAULT=`（之後會放「特殊行動排法」模板。可先按「編輯」自己寫，每學期都可以回來看。）
+
+常見特殊行動：
+・加強開展週
+・申言訓練週
+・探親假
+・家開日
+・呼召聚會
+・福音聚會
+・畢業聚會
+・長時間禱告
+・教師家交通
+
+每一項可以寫：哪一週、飯食／幫廚／招待怎麼調整、要先和誰交通、要準備的表單。`;
+function ACT(){const st=S.settings;if(!st.acts)st.acts={notes:{},rules:ACT_RULES_DEFAULT};st.acts.notes=st.acts.notes||{};return st.acts;}
+const actNote=start=>((S.settings.acts||{}).notes||{})[start]||'';
+function setActNote(start,v){const a=ACT();v=String(v||'').trim();if(v)a.notes[start]=v;else delete a.notes[start];}
+let actEdit=false;
+function renderActs(){
+  const a=ACT(),p=PT(),N=semWeeks()||Math.max(20,weekNo(cur().start)),cw=weekNo(cur().start);
+  const rows=[];for(let n=0;n<=N;n++){const st=addDays(p.w1,(n-1)*7),v=a.notes[st]||'';rows.push(`<tr class="${n===cw?'cur':''} ${v?'has':''}"><td><b>W${n}</b></td><td>${md(st)}～${md(addDays(st,6))}</td><td class="n"><input type="text" data-actw="${st}" value="${esc(v)}" placeholder="—"></td></tr>`);}
+  const lo=addDays(p.w1,-7),hi=addDays(p.w1,N*7);
+  const past=Object.keys(a.notes).filter(k=>k<lo||k>=hi).sort().reverse();
+  $('#actBody').innerHTML=`<div class="bar"><b>本學期各週特殊行動</b><span style="font-size:12px;color:#777">　W0～W${N}，寫在這裡的會顯示在週次旁邊</span><span style="flex:1"></span>
+     <button class="b primary" data-act="calImport">📅 匯入行事曆（自動備註）</button><button class="b" data-act="actPrint">列印</button></div>
+   <div style="overflow-x:auto"><table class="act"><tr><th>週次</th><th>日期</th><th>特殊行動</th></tr>${rows.join('')}</table></div>
+   ${past.length?`<details style="margin-top:8px"><summary>其他學期的備註（${past.length}）</summary><table class="act" style="margin-top:4px">${past.map(k=>`<tr><td>${ymd(k)}～${md(addDays(k,6))}</td><td class="n"><input type="text" data-actw="${k}" value="${esc(a.notes[k])}"></td></tr>`).join('')}</table></details>`:''}
+   <div class="bar" style="margin-top:16px"><b>特殊行動排法</b><span style="flex:1"></span>${actEdit?'<button class="b primary" data-act="actSave">儲存內容</button><button class="b" data-act="actCancel">取消</button>':'<button class="b" data-act="actEditOn">編輯</button><button class="b" data-act="actRulePrint">列印</button>'}</div>
+   ${actEdit?`<textarea id="actText">${esc(a.rules)}</textarea>`:`<div class="doc">${esc(a.rules)}</div>`}`;
+}
+function actPrintDoc(rulesOnly){const a=ACT(),p=PT(),N=semWeeks()||20,css=document.querySelector('style').textContent;
+  const t=rulesOnly?`<div class="doc" style="white-space:pre-wrap;line-height:1.8">${esc(a.rules)}</div>`:`<table class="act">${Array.from({length:N+1},(_,n)=>{const st=addDays(p.w1,(n-1)*7);return `<tr><td>W${n}</td><td>${md(st)}～${md(addDays(st,6))}</td><td style="text-align:left;width:100%">${esc(a.notes[st]||'')}</td></tr>`;}).join('')}</table>`;
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${rulesOnly?'特殊行動排法':'各週特殊行動'}</title><style>${css}\nbody{background:#fff;padding:10px}</style></head><body><h3 style="text-align:center">${esc(S.settings.title)}　${rulesOnly?'特殊行動排法':'各週特殊行動'}</h3>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;}
+// 行事曆解析
+const WD_RE=/^(週|星期|禮拜)?[一二三四五六日天]$|^(mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?$/i;
+function fmtD(y,m,d){if(m<1||m>12||d<1||d>31)return '';const dt=new Date(Date.UTC(y,m-1,d));if(dt.getUTCMonth()!==m-1)return '';return dt.toISOString().slice(0,10);}
+function yearFor(mo,d){const base=addDays(PT().w1,70),Y=+base.slice(0,4);let best='',bd=1e9;for(const y of [Y-1,Y,Y+1]){const x=fmtD(y,mo,d);if(!x)continue;const df=Math.abs(dayDiff(x,base));if(df<bd){bd=df;best=x;}}return best;}
+function parseDateTxt(v){// 回傳 [日期, 剩下的文字]
+  const raw=String(v||'').normalize('NFKC').trim();if(!raw)return ['',''];
+  if(/^\d{5}(\.\d+)?$/.test(raw)){const n=Math.floor(+raw);if(n>30000&&n<70000)return [new Date(Date.UTC(1899,11,30)+n*864e5).toISOString().slice(0,10),''];}
+  let m=raw.match(/^(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})\s*日?/);if(m)return [fmtD(+m[1],+m[2],+m[3]),raw.slice(m[0].length)];
+  m=raw.match(/^(\d{3})\s*[\/.年]\s*(\d{1,2})\s*[\/.月]\s*(\d{1,2})\s*日?/);if(m)return [fmtD(+m[1]+1911,+m[2],+m[3]),raw.slice(m[0].length)];
+  m=raw.match(/^(\d{1,2})\s*[\/月]\s*(\d{1,2})\s*日?/);if(m)return [yearFor(+m[1],+m[2]),raw.slice(m[0].length)];
+  m=raw.match(/^(\d{4})(\d{2})(\d{2})(T\d+)?$/);if(m)return [fmtD(+m[1],+m[2],+m[3]),''];
+  return ['',raw];}
+const cleanEv=t=>String(t||'').normalize('NFKC').replace(/^[\s~～\-–—至到]*(\d{1,4}[\/\-.月年]\d{1,2}([\/\-.月]\d{1,2})?日?)?\s*(\((週|星期)?[一二三四五六日天]\))?[\s,，:：、]*/,'').replace(/^\((週|星期)?[一二三四五六日天]\)\s*/,'').trim();
+function calEvents(sheets){
+  const ev=[];
+  for(const rows of sheets){
+    const dateRows=rows.map(r=>r.map(c=>parseDateTxt(c)[0]));
+    // A. 一列一個日期＋事件
+    let rowMode=0;
+    rows.forEach((r,i)=>{const di=dateRows[i].findIndex(Boolean);if(di<0)return;if(dateRows[i].filter(Boolean).length>=3)return;
+      const [d,rest]=parseDateTxt(r[di]);const txt=[cleanEv(rest),...r.filter((c,j)=>j!==di&&!dateRows[i][j]&&nk(c)&&!WD_RE.test(nk(c))).map(c=>String(c).trim())].filter(Boolean).join(' ');
+      if(txt){ev.push({d,t:txt});rowMode++;}});
+    if(rowMode)continue;
+    // B. 一列都是日期（週曆）＋下面是事件
+    let hdr=null;
+    rows.forEach((r,i)=>{const ds=dateRows[i];if(ds.filter(Boolean).length>=3){hdr=ds;return;}if(!hdr)return;
+      r.forEach((c,j)=>{const t=String(c||'').trim();if(t&&hdr[j]&&!WD_RE.test(nk(t)))ev.push({d:hdr[j],t});});});
+  }
+  return ev;}
+function icsEvents(t){const ev=[];t=t.replace(/\r?\n[ \t]/g,'');
+  for(const b of t.split('BEGIN:VEVENT').slice(1)){const ds=(b.match(/DTSTART[^:\n]*:(\d{8})/)||[])[1],su=(b.match(/\nSUMMARY[^:\n]*:([^\n\r]*)/)||[])[1];if(ds&&su)ev.push({d:fmtD(+ds.slice(0,4),+ds.slice(4,6),+ds.slice(6,8)),t:su.replace(/\\,/g,',').replace(/\\n/g,' ').trim()});}
+  return ev;}
+async function calImport(files){
+  let ev=[];const msgs=[];
+  for(const f of files){
+    try{const head=new TextDecoder().decode(new Uint8Array(await f.slice(0,200).arrayBuffer()));
+      let e;if(/BEGIN:VCALENDAR/.test(head))e=icsEvents(await f.text());else if(/^%PDF/.test(head))throw new Error('pdf');else e=calEvents(await readSheets(f));
+      e=e.filter(x=>x.d&&x.t);ev=ev.concat(e);msgs.push(`<b>${esc(f.name)}</b>：${e.length} 個活動`);}
+    catch(x){msgs.push(`<span style="color:#c01818">${esc(f.name)}：${x.message==='pdf'?'PDF 讀不到，請給 Excel、CSV 或行事曆 .ics 檔':x.message==='xls'?'舊版 .xls 請另存成 .xlsx':'讀不到這個檔案'}</span>`);}
+  }
+  if(!ev.length){confirmBox(msgs.join('<br>')+'<br>沒有找到「日期＋活動」。行事曆要有日期欄（例如 9/1、2026/9/1）和活動名稱。',[['ok','好']]);return;}
+  const by={};ev.sort((a,b)=>a.d<b.d?-1:1).forEach(x=>{const k=snapMon(x.d);(by[k]=by[k]||[]);const s1=`週${DAYS[dayDiff(x.d,k)]} ${x.t}`;if(!by[k].includes(s1))by[k].push(s1);});
+  const ks=Object.keys(by).sort(),a=ACT();
+  const prev=ks.map(k=>`<tr><td>${wkLbl(k)||''}</td><td>${md(k)}</td><td style="text-align:left">${esc(by[k].join('；'))}${a.notes[k]?`<br><span style="color:#999">原有：${esc(a.notes[k])}</span>`:''}</td></tr>`).join('');
+  const r=await confirmBox(`${msgs.join('<br>')}<div style="max-height:46vh;overflow:auto;margin-top:6px"><table class="act">${prev}</table></div>`,[['add','加在原本備註後面'],['rep','取代這幾週的備註'],['no','取消']]);
+  if(r!=='add'&&r!=='rep')return;
+  ks.forEach(k=>{const v=by[k].join('；');setActNote(k,r==='add'&&a.notes[k]&&!a.notes[k].includes(v)?a.notes[k]+'；'+v:v);});
+  save();renderAll();renderActs();note(`已備註 ${ks.length} 週，請到表格裡修改成你要的寫法。`);
+}
 function semHTML(){const p=PT(),N=semWeeks();
   return `<div class="semrow"><b>學期週次</b>　W1 開始（週一）：<input type="date" data-sem="w1" value="${p.w1}">
    　結束日期：<input type="date" data-sem="end" value="${p.end||''}">　或共 <input type="number" data-sem="weeks" value="${N||''}" style="width:52px" min="1"> 週
@@ -1640,11 +1735,11 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
 }
 
 /* ================= 手動選人 ================= */
@@ -1793,6 +1888,12 @@ function act(a,el){
    case 'export':saveFile(`排表備份_${addDays(cur().start,0)}.json`,JSON.stringify(S,null,1),'application/json');break;
    case 'prevWeek':showPrev();break;
    case 'hoEdit':hoEdit=true;renderHandover();break;
+   case 'calImport':$('#calFile').click();break;
+   case 'actPrint':openPrint(actPrintDoc(false));break;
+   case 'actRulePrint':openPrint(actPrintDoc(true));break;
+   case 'actEditOn':actEdit=true;renderActs();break;
+   case 'actCancel':actEdit=false;renderActs();break;
+   case 'actSave':ACT().rules=$('#actText').value;actEdit=false;save();renderActs();break;
    case 'hoCancel':hoEdit=false;renderHandover();break;
    case 'hoSave':HO().text=$('#hoText').value;hoEdit=false;save();renderHandover();break;
    case 'hoPrint':openPrint(hoPrintDoc());break;
@@ -1848,6 +1949,9 @@ document.addEventListener('change',e=>{
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.dataset.sem){semSet(el);return;}
+  if(el.dataset.actw){setActNote(el.dataset.actw,el.value);save();renderWeek();renderActs();return;}
+  if(el.id==='actNoteWk'){setActNote(cur().start,el.value);save();renderWeek();return;}
+  if(el.id==='calFile'&&el.files.length){const fs=[...el.files];el.value='';calImport(fs);return;}
   if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
   if(el.dataset.pw){const W=PT().weeks,n=el.dataset.pw,pr=(W[n]||'').split(/[、,，\s]+/).filter(Boolean);const a=[pr[0]||'',pr[1]||''];a[+el.dataset.pi]=el.value;W[n]=a.filter(Boolean).join('、');save();renderPost();return;}
   if(el.id==='xlFile'&&el.files.length){const fs=[...el.files];el.value='';xlImport(fs);return;}
