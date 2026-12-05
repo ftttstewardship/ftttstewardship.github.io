@@ -46,6 +46,13 @@ td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 c
 .note{color:#d00;font-size:10px}
 .nms{font-size:12.5px;line-height:1.45;font-weight:600;word-break:keep-all}
 .pkmode{flex-basis:100%;display:flex;gap:6px;align-items:center;background:#fffbe6;border:1px solid #e0b100;border-radius:6px;padding:4px 8px;font-weight:600}
+#arcView{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center}
+#arcView.hidden{display:none}
+#arcPane img{max-width:100%;display:block;margin:0 auto}
+#arcPane iframe{width:100%;height:75vh;border:none;background:#fff}
+table.arc{border-collapse:collapse;background:var(--card);width:100%;font-size:13.5px;margin-bottom:10px}
+table.arc th,table.arc td{border:1px solid #ddd;padding:4px 6px;text-align:left}
+table.arc td.c{text-align:center;white-space:nowrap}
 .actin{min-width:220px;flex:0 1 320px;border:1px solid #e0b100;background:#fffbe6;border-radius:6px;padding:4px 8px;font-size:13px}
 table.act td.n input{width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:3px 6px;font-size:13px}
 table.act{border-collapse:collapse;background:var(--card);width:100%;font-size:13.5px}
@@ -241,6 +248,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button data-tab="hist">服事紀錄</button>
     <button data-tab="post">貼表輪值</button>
     <button data-tab="acts">特殊行動排法</button>
+    <button data-tab="arc">學期留檔</button>
     <button data-tab="handover">交接職責</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
@@ -313,6 +321,9 @@ table.sg .stm{font-size:11px;color:#333}
 <section class="tab noprint" id="tab-post"><div class="ho" style="max-width:1000px" id="postBody"></div></section>
 <section class="tab noprint" id="tab-acts"><div class="ho" id="actBody"></div></section>
 <input type="file" id="calFile" multiple style="display:none">
+<section class="tab noprint" id="tab-arc"><div class="ho" id="arcBody"></div></section>
+<input type="file" id="arcFile" multiple style="display:none">
+<div id="arcView" class="hidden noprint"><div class="pbox"><div class="phead"><span id="arcTitle" style="flex:1"></span><a class="b" id="arcDl" download>下載</a><button class="b" data-act="arcClose">關閉</button></div><div class="pbody" id="arcPane"></div></div></div>
 <section class="tab noprint" id="tab-handover"><div class="ho" id="hoBody"></div></section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
@@ -1397,6 +1408,63 @@ const snapMon=d=>{const k=((dayDiff(d,'2026-12-07')%7)+7)%7;return addDays(d,-k)
 const semWeeks=()=>{const p=PT();return p.end?weekNo(p.end):0;};
 const wkLbl=start=>{const n=weekNo(start);if(n<0)return '';const N=semWeeks();return 'W'+n+(N&&n>N?'（學期後）':'');};
 const wkPre=start=>{const l=wkLbl(start),n=actNote(start);return (l?l:'')+(n?'【'+(n.length>12?n.slice(0,12)+'…':n)+'】':'')+(l||n?'　':'');};
+/* ---- 學期留檔：上傳每週的表（存在雲端 rota/{key}/archive） ---- */
+const ARC=()=>{S.settings.archive=S.settings.archive||[];return S.settings.archive;};
+const arcCol=()=>FB.collection('rota/'+fbKey+'/archive');
+const CH=850000;
+const fsz=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+function b64of(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(blob);});}
+async function shrinkImg(f){
+  if(!/^image\/(jpeg|png|webp|heic|heif)/i.test(f.type)||f.size<500000)return f;
+  try{const bm=await createImageBitmap(f);const k=Math.min(1,2200/Math.max(bm.width,bm.height));const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.82));return b&&b.size<f.size?new File([b],f.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'}):f;}catch(e){return f;}
+}
+function guessWeek(name){const t=String(name).normalize('NFKC');
+  let m=t.match(/W\s?(\d{1,2})(?!\d)/i);if(m){return addDays(PT().w1,(+m[1]-1)*7);}
+  m=t.match(/(20\d{2})[\-_.\/年]?(\d{1,2})[\-_.\/月]?(\d{1,2})/);if(m){const d=fmtD(+m[1],+m[2],+m[3]);if(d)return snapMon(d);}
+  m=t.match(/(?:^|[^\d])(\d{1,2})[\/\-_.月](\d{1,2})(?!\d)/);if(m){const d=yearFor(+m[1],+m[2]);if(d)return snapMon(d);}
+  m=t.match(/(?:^|[^\d])(1[0-2]|0?[1-9])([0-3]\d)(?!\d)/);if(m){const d=yearFor(+m[1],+m[2]);if(d)return snapMon(d);}
+  return '';}
+function weekOpts(sel){const p=PT(),N=semWeeks()||Math.max(20,weekNo(cur().start));const set=new Set();for(let n=0;n<=N;n++)set.add(addDays(p.w1,(n-1)*7));S.weeks.forEach(w=>set.add(w.start));if(sel)set.add(sel);
+  return `<option value="">（不指定週次）</option>`+[...set].sort().map(st=>`<option value="${st}" ${st===sel?'selected':''}>${wkLbl(st)?wkLbl(st)+'　':''}${ymd(st)}～${md(addDays(st,6))}</option>`).join('');}
+async function arcUpload(files){
+  if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能留檔。');return;}
+  const list=files.map((f,i)=>({f,i,week:guessWeek(f.name)}));
+  const semV=S.settings.title||'';
+  let ok=0;const bad=[];setSync('☁ 留檔上傳中…');
+  for(const x of list){
+    try{const f=await shrinkImg(x.f);const b=await b64of(f);const n=Math.ceil(b.length/CH)||1;const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      for(let k=0;k<n;k++)await arcCol().doc(id+'_'+k).set({data:b.slice(k*CH,(k+1)*CH),at:Date.now()});
+      ARC().push({id,name:f.name,type:f.type||'application/octet-stream',size:f.size,week:x.week,sem:semV,chunks:n,added:Date.now()});ok++;
+    }catch(e){bad.push(x.f.name);}
+  }
+  save();renderArc();
+  note(`已留檔 ${ok} 個檔案。`+(bad.length?`\n失敗：${bad.join('、')}（請確認網路，或雲端規則已開放留檔）`:''));
+}
+async function arcBlob(a){const parts=[];for(let k=0;k<a.chunks;k++){const d=await arcCol().doc(a.id+'_'+k).get();if(!d.exists)throw new Error('missing');parts.push(d.data().data);}
+  const bin=atob(parts.join(''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:a.type});}
+let arcURL='';
+async function arcOpen(id,dl){const a=ARC().find(x=>x.id===id);if(!a)return;if(!FB||!fbKey){note('要先連上雲端才能打開留檔。');return;}
+  setSync('☁ 讀取留檔中…');let b;try{b=await arcBlob(a);}catch(e){setSync('');note('讀不到這個檔案（可能已被刪除）。');return;}setSync('☁ 已連線');
+  if(arcURL)URL.revokeObjectURL(arcURL);arcURL=URL.createObjectURL(b);
+  if(dl){const l=document.createElement('a');l.href=arcURL;l.download=a.name;document.body.appendChild(l);l.click();l.remove();return;}
+  $('#arcTitle').textContent=(a.week?(wkLbl(a.week)||ymd(a.week))+'　':'')+a.name;const dlk=$('#arcDl');dlk.href=arcURL;dlk.download=a.name;
+  $('#arcPane').innerHTML=/^image\//.test(a.type)?`<img src="${arcURL}">`:/pdf|html|text/.test(a.type)?`<iframe src="${arcURL}"></iframe>`:`<div style="padding:30px;text-align:center">這種檔案不能直接預覽，請按右上「下載」。</div>`;
+  $('#arcView').classList.remove('hidden');}
+async function arcDel(id){const A=ARC(),a=A.find(x=>x.id===id);if(!a)return;
+  if(await confirmBox(`刪除留檔「${esc(a.name)}」？刪除後無法復原。`,[['ok','確定刪除'],['no','取消']])!=='ok')return;
+  try{for(let k=0;k<a.chunks;k++)await arcCol().doc(a.id+'_'+k).delete();}catch(e){}
+  S.settings.archive=A.filter(x=>x.id!==id);save();renderArc();}
+function renderArc(){
+  const A=ARC(),groups={};A.forEach(a=>{(groups[a.sem||'未分學期']=groups[a.sem||'未分學期']||[]).push(a);});
+  const sems=Object.keys(groups).sort((x,y)=>Math.max(...groups[y].map(a=>a.added))-Math.max(...groups[x].map(a=>a.added)));
+  const icon=t=>/^image\//.test(t)?'🖼':/pdf/.test(t)?'📕':/sheet|excel|csv/.test(t)?'📊':/word|document/.test(t)?'📄':'📎';
+  $('#arcBody').innerHTML=`<div class="bar"><b>學期留檔</b><span style="font-size:12px;color:#777">　把每週的表（PDF、照片、Excel…）丟進來保存就好，週次會從檔名自動判斷，不用另外填。可一次選多個檔。</span><span style="flex:1"></span><button class="b primary" data-act="arcAdd">＋ 上傳留檔</button></div>
+   ${FB&&fbKey?'':'<div style="color:#c01818;margin:6px 0">目前沒有連上雲端，留檔需要連線。</div>'}
+   ${sems.length?sems.map(sm=>{const L=groups[sm].slice().sort((a,b)=>(a.week||'9')<(b.week||'9')?-1:(a.week||'9')>(b.week||'9')?1:a.added-b.added);
+     return `<details ${sm===S.settings.title||sems.length===1?'open':''} style="margin:6px 0"><summary><b>${esc(sm)}</b>（${L.length} 個檔案）</summary><table class="arc"><tr><th>週次</th><th>檔案</th><th></th></tr>${L.map(a=>`<tr><td class="c"><select data-arcw="${a.id}" style="max-width:150px;font-size:12px">${weekOpts(a.week)}</select></td><td>${icon(a.type)} ${esc(a.name)}<br><small style="color:#777">${fsz(a.size)}・${new Date(a.added).toLocaleDateString('zh-TW')} 上傳</small></td><td class="c"><button class="b" data-act="arcOpen" data-id="${a.id}">打開</button> <button class="b" data-act="arcDl" data-id="${a.id}">下載</button> <button class="b danger" data-act="arcDel" data-id="${a.id}">刪</button></td></tr>`).join('')}</table></details>`;}).join(''):'<div style="color:#777;margin:20px 0;text-align:center">還沒有留檔。</div>'}
+   <div style="font-size:12px;color:#777;margin-top:10px">說明：排表助手裡的每一週本來就會一直保留，可在「本週排表」的週次選單選回去看；這裡是另外保存你手上的檔案（例如實際張貼的版本）。</div>`;
+}
 /* ---- 特殊行動：週次備註、排法、匯入行事曆 ---- */
 const ACT_RULES_DEFAULT=`（之後會放「特殊行動排法」模板。可先按「編輯」自己寫，每學期都可以回來看。）
 
@@ -1741,11 +1809,11 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
 }
 
 /* ================= 手動選人 ================= */
@@ -1901,6 +1969,11 @@ function act(a,el){
    case 'prevWeek':showPrev();break;
    case 'hoEdit':hoEdit=true;renderHandover();break;
    case 'calImport':$('#calFile').click();break;
+   case 'arcAdd':if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能留檔。');break;}$('#arcFile').click();break;
+   case 'arcOpen':arcOpen(el.dataset.id,false);break;
+   case 'arcDl':arcOpen(el.dataset.id,true);break;
+   case 'arcDel':arcDel(el.dataset.id);break;
+   case 'arcClose':$('#arcView').classList.add('hidden');$('#arcPane').innerHTML='';break;
    case 'actPrint':openPrint(actPrintDoc(false));break;
    case 'actRulePrint':openPrint(actPrintDoc(true));break;
    case 'actEditOn':actEdit=true;renderActs();break;
@@ -1964,6 +2037,8 @@ document.addEventListener('change',e=>{
   if(el.dataset.sem){semSet(el);return;}
   if(el.dataset.actw){setActNote(el.dataset.actw,el.value);save();renderWeek();renderActs();return;}
   if(el.id==='actNoteWk'){setActNote(cur().start,el.value);save();renderWeek();return;}
+  if(el.dataset.arcw){const a=ARC().find(x=>x.id===el.dataset.arcw);if(a){a.week=el.value;save();renderArc();}return;}
+  if(el.id==='arcFile'&&el.files.length){const fs=[...el.files];el.value='';arcUpload(fs);return;}
   if(el.id==='calFile'&&el.files.length){const fs=[...el.files];el.value='';calImport(fs);return;}
   if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
   if(el.dataset.pw){const W=PT().weeks,n=el.dataset.pw,pr=(W[n]||'').split(/[、,，\s]+/).filter(Boolean);const a=[pr[0]||'',pr[1]||''];a[+el.dataset.pi]=el.value;W[n]=a.filter(Boolean).join('、');save();renderPost();return;}
