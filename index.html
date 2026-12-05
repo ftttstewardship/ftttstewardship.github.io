@@ -641,6 +641,9 @@ function ctx(w){const sp=special();return {w,h:histFor(w),p1:weekAt(w.start,-7),
 
 /* ================= 規則判斷 ================= */
 const TEAMS=['開展組','統計組','呼牧組','園藝組','書報組'];
+// 開展地遠：學員名單沒有填開展會所（鄰近開展名單上沒有）就是地遠；整份名單都還沒有開展會所時不判斷
+const hasField=m=>!!String(m.field||'').trim();
+const isFar=m=>!hasField(m)&&S.members.some(hasField);
 const isOS=m=>m.team==='開展組'||m.team==='呼牧組';
 const HARD=msg=>({hard:true,msg}), SOFT=msg=>({hard:false,msg});
 const groupMealDays=(P,g)=>{const s=new Set();P.meals.forEach((row,d)=>row.forEach(gs=>{if(gs.includes(g))s.add(d);}));return s;};
@@ -746,15 +749,15 @@ function hostIssues(c,P,d,s,id){
   if(want==='F'){
     if(rd===0&&sp) out.push(HARD(`週一不排${c.spStr}組`));
     if((rd===0||rd===5||rd===6)&&n===1&&m.married) out.push(HARD('已婚姊妹不排#1'));
-    if((rd===5||rd===6)&&m.far) out.push(HARD('開展地遠不排週末'));
-    if(rd===2&&n===5&&m.far) out.push(HARD('開展地遠不排週三#5'));
+    if((rd===5||rd===6)&&isFar(m)) out.push(HARD('開展地遠不排週末'));
+    if(rd===2&&n===5&&isFar(m)) out.push(HARD('開展地遠不排週三#5'));
     if(rd===4&&(n===3||n===4)&&sp&&isOS(m)) out.push(HARD(`${c.spStr}開展組／呼牧組不排週五#3#4`));
     if(rd===4&&w.cfg.flags.prophesy&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
     if(n===1&&(P.meals[d-1]?.[0]?.includes(m.group)||P.meals[d+1]?.[0]?.includes(m.group))) out.push(SOFT('#1：前後一天有早餐服事，會連兩天不在晨興'));
     if(n===4&&(P.meals[d-1]?.[1]?.includes(m.group)||P.meals[d+1]?.[1]?.includes(m.group)||P.kitchen[d-1]?.[0]?.includes(id)||P.kitchen[d+1]?.[0]?.includes(id))) out.push(SOFT('#4：前後一天有午餐服事，會連兩天不在午休'));
     if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){for(const oid of hostIds(P,6,ss)){if(oid===id)continue;const o=MID[oid];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}}
   }else{
-    if(m.far&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||rd===5||rd===6)) out.push(HARD('開展地遠不排此時段'));
+    if(isFar(m)&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||rd===5||rd===6)) out.push(HARD('開展地遠不排此時段'));
     if(m.married&&n===8&&(rd===4||rd===5||rd===6)) out.push(HARD('已婚弟兄不排#8'));
     if(n===8&&d<=3&&P.meals[d+1][0].includes(m.group)) out.push(HARD('#8：隔天早上組別有飯食服事'));
   }
@@ -1594,12 +1597,13 @@ function renderPost(){
   const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
   const cnt={};ppl.forEach(x=>cnt[x]=0);ws.forEach(n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
   let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);
-    t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">張貼（上）</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}</td>`).join('')}</tr><tr><th class="h">張貼（下）</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
+    t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">貼表</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}</td>`).join('')}</tr><tr><th class="h">公布</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
   $('#postBody').innerHTML=`<div class="bar"><b>張貼表單及公布組別輪值</b><span style="flex:1"></span><button class="b primary" data-act="ptAuto">自動輪流排</button><button class="b" data-act="ptPrint">列印此表</button></div>
+   <div style="color:#a01010;font-weight:700;margin:4px 0 10px">（提醒公布的姊妹週一早上需要補充招待室的各項資料，至少都要5張以上）</div>
    <div class="card" style="background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13.5px;line-height:2">
     ${semHTML()}從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
     行政組成員（用頓號分開）：<input type="text" data-pt="people" value="${esc(p.people)}" style="width:min(420px,90%)" placeholder="例如：甲、乙、丙、丁">
-    <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每週選兩位：張貼（上）、張貼（下）；改完自動儲存。</div>
+    <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每週選兩位：貼表（上排）、公布（下排）；改完自動儲存。</div>
     ${ppl.length?`<div style="font-size:12.5px">次數：${ppl.map(x=>`${esc(x)} ${cnt[x]||0}`).join('、')}</div>`:''}
    </div><div class="ptw">${t}</div>`;
 }
@@ -1624,8 +1628,8 @@ function ptAutoFill(all){
 function ptPrintDoc(){
   const p=PT(),css=document.querySelector('style').textContent;const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
   const sp=n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean);
-  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th>W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">張貼（上）</th>${ch.map(n=>`<td>${esc(sp(n)[0]||'')}</td>`).join('')}</tr><tr><th class="h">張貼（下）</th>${ch.map(n=>`<td>${esc(sp(n)[1]||'')}</td>`).join('')}</tr></table>`;}
-  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center">張貼表單及公布組別表</h3>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th>W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">貼表</th>${ch.map(n=>`<td>${esc(sp(n)[0]||'')}</td>`).join('')}</tr><tr><th class="h">公布</th>${ch.map(n=>`<td>${esc(sp(n)[1]||'')}</td>`).join('')}</tr></table>`;}
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center;margin-bottom:4px">張貼表單及公布組別表</h3><div style="text-align:center;color:#a01010;font-weight:700;margin-bottom:10px">（提醒公布的姊妹週一早上需要補充招待室的各項資料，至少都要5張以上）</div>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 const openPrint=html=>{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(html);win.document.close();}else{try{window.print();}catch(e){}}};
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+'<div class="noprint" style="margin:28px 0 0;padding:8px 12px;background:#2f3a4a;color:#fff;border-radius:8px;font-weight:600">第 2 張：幫廚簽到輪值表（按上方「列印幫廚簽到表」可以單獨列印）</div>'+signSheetHTML(cur()).replace('class="sign"','class="sign" style="border-top:none;margin-top:8px"');}
@@ -1875,8 +1879,8 @@ function renderRoster(){
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
-  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠<br><span style="font-weight:400;font-size:11px">（自動）</span></th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td style="text-align:center;color:#a01010;font-weight:700" title="沒有開展會所＝地遠（自動判斷）">${isFar(m)?'遠':''}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   $('#rosterBody').innerHTML=tabs+html+'</table>';
 }
 function renderSettings(){
@@ -1912,7 +1916,7 @@ function renderSettings(){
   <p style="color:#777;font-size:13px">已經裝過、但點了會跳到網頁或圖示沒變：先長按圖示刪掉，再照上面步驟重裝一次。更新後看不到新功能：把 App 完全關掉再打開。</p>
   <h3>每週怎麼用</h3>
   <ol>
-   <li><b>第一次使用</b>：到「學員名單」補齊每個人的樓長、期別、開展地遠、住雙北、專項組、會所、身體不適。沒填的話，相關規則無法檢查。</li>
+   <li><b>第一次使用</b>：到「學員名單」補齊每個人的樓長、期別、開展地（沒填開展會所＝開展地遠）、住雙北、專項組、會所、身體不適。沒填的話，相關規則無法檢查。</li>
    <li><b>週一</b>：按「＋ 建立下一週」。問完輔訓後，在「本週設定」調整飯食時段（無／1組／2組）。</li>
    <li>按「一鍵自動排」。順序固定是飯食 → 幫廚 → 招待。</li>
    <li>任何格子都可以點一下手動改。候選名單會列出每個人違反哪些條件。改過的格子會自動 🔒 鎖定，重新自動排時保留。</li>
@@ -1957,7 +1961,7 @@ const HELP={
  hist:['服事紀錄',`每個人這學期招待、幫廚的累計次數，用來檢查有沒有排得不平均。`],
  post:['貼表輪值',`行政組每週誰負責張貼表單和公布組別。
 <ul><li>先填<b>學期週次</b>和<b>行政組成員</b>（用頓號分開）。</li>
-<li>每週選兩位：<b>張貼（上）</b>、<b>張貼（下）</b>；連續兩週同一人會變紅字。</li>
+<li>每週選兩位：<b>貼表</b>（上排）、<b>公布</b>（下排）；連續兩週同一人會變紅字。</li>
 <li><b>自動輪流排</b>：平均輪流，不連續兩週。<b>列印此表</b>：印出來貼。</li></ul>`],
  acts:['特殊行動排法',`<ul><li><b>本學期各週特殊行動</b>：在週次旁邊寫這週的特殊行動，會顯示在排表的週次旁。</li>
 <li><b>📅 匯入行事曆</b>：丟行事曆檔，會自動幫你填到對應的週次。</li>
@@ -2220,7 +2224,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.mid){
     const m=MID[el.dataset.mid];if(!m)return;let v=el.type==='checkbox'?el.checked:el.value;
     if(el.dataset.mf==='floor')v=Number(v);if(el.dataset.mf==='name')v=v.replace(/\s+/g,'');
-    m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();return;
+    m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();else if(el.dataset.mf==='field')renderRoster();return;
   }
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.set==='mentoring'&&el.checked){const w=cur();w.cfg.flags=w.cfg.flags||{};w.cfg.flags.host2=true;note('期初帶領：本週招待改成每班 2 位（一期＋二期）。不需要時在「本週設定」取消「招待每班 2 位」。');}save();if(el.dataset.set==='vision')renderVision();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
