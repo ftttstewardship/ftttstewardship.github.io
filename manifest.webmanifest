@@ -1,6 +1,6 @@
 {
-  "name": "管家職分・排表助手",
-  "short_name": "排表助手",
+  "name": "管家職分・行政組",
+  "short_name": "行政組",
   "description": "飯食、幫廚、招待輪值排表與檢查",
   "lang": "zh-Hant",
   "id": "./",
@@ -11,8 +11,23 @@
   "background_color": "#2f3a4a",
   "theme_color": "#2f3a4a",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }

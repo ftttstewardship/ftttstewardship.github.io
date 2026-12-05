@@ -10,13 +10,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="排表助手">
+<meta name="apple-mobile-web-app-title" content="行政組">
 <style>
 :root{--line:#222;--err:#d32020;--errbg:#ffd9d9;--ok:#2a8a3e;--bg:#f6f5f2;--card:#fff;--muted:#777;--accent:#3b5bdb}
 *{box-sizing:border-box}
 body{margin:0;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:#222;font-size:14px}
 header{background:#2f3a4a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;font-weight:600}
+.rtabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.rtabs .b.on{background:#2f3a4a;color:#fff;border-color:#2f3a4a}
+#helpBtn{margin-left:auto;background:#fff;color:#2f3a4a;border:none;border-radius:50%;width:30px;height:30px;font-weight:700;font-size:16px;cursor:pointer;flex:none}
+.hbody{text-align:left;line-height:1.75;font-size:14px;color:#333;font-weight:400;max-height:60vh;overflow:auto}.hbody b{color:#2f3a4a}#cfmBody .hbody ul{padding-left:20px;margin:6px 0;color:#333}
 .brand{display:flex;flex-direction:column;gap:1px;max-width:min(560px,100%)}
 #vision{font-size:12px;color:#cfd6e0;line-height:1.4}
 #vision:empty{display:none}
@@ -244,7 +247,7 @@ table.sg .stm{font-size:11px;color:#333}
 </head>
 <body>
 <header class="noprint">
-  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span>
+  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span><button id="helpBtn" data-act="help" title="這一頁怎麼用">？</button>
   <nav>
     <button data-tab="week" class="on">本週排表</button>
     <button data-tab="print">列印預覽</button>
@@ -425,6 +428,7 @@ function reindex(){MID={};S.members.forEach(m=>MID[m.id]=m);}
 function load(){try{S=JSON.parse(localStorage.getItem(LS_KEY));}catch(e){S=null;} if(!S||!S.members) S=seed();
   migrate();}
 function migrate(){
+  S.members.forEach(m=>{if(m.floor==3)m.floor=0;});
   S.members.forEach(m=>{if(m.team===undefined){m.team=m.outreach?'開展組':m.shepherd?'呼牧組':'';delete m.outreach;delete m.shepherd;}});
   S.weeks.sort((a,b)=>a.start<b.start?-1:1);
   S.weeks.forEach(pad7);
@@ -481,6 +485,16 @@ async function saveFile(filename,text,type){
 let GS=false,gsRev=0,gsTimer=null,gsBusy=false,gsDirty=false,PASS='';
 const gsCall=(fn,...a)=>new Promise((res,rej)=>google.script.run.withSuccessHandler(res).withFailureHandler(rej)[fn](...a));
 const idle=()=>!PK&&!running&&$('#cfm').classList.contains('hidden')&&!(document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName));
+// 通行碼只問第一次：同時存在 localStorage、cookie、IndexedDB，任一個還在就不再問
+function passIDB(mode,val){return new Promise(res=>{try{const q=indexedDB.open('rotaKV',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');
+  q.onsuccess=()=>{try{const tx=q.result.transaction('kv',mode?'readwrite':'readonly'),st=tx.objectStore('kv');const r=mode?st.put(val,'pass'):st.get('pass');r.onsuccess=()=>res(mode?true:(r.result||''));r.onerror=()=>res('');}catch(e){res('');}};q.onerror=()=>res('');}catch(e){res('');}});}
+async function passGet(){let p='';try{p=localStorage.getItem('rotaPass')||'';}catch(e){}
+  if(!p){const m=document.cookie.match(/(?:^|;\s*)rotaPass=([^;]*)/);if(m)try{p=decodeURIComponent(m[1]);}catch(e){}}
+  if(!p)p=await passIDB(false);
+  if(p)passSet(p);return p;}
+function passSet(p){if(!p)return;try{localStorage.setItem('rotaPass',p);}catch(e){}
+  try{document.cookie='rotaPass='+encodeURIComponent(p)+';max-age=315360000;path=/;SameSite=Lax'+(location.protocol==='https:'?';Secure':'');}catch(e){}
+  passIDB(true,p);try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}}
 async function askPass(msg){
   await confirmBox(`${esc(msg)}<br><input type="text" id="cfmInput" style="width:100%;margin-top:8px;font-size:16px" autocomplete="off">`,[['ok','確定']]);
   return ($('#cfmInput')?.value||'').trim();
@@ -496,11 +510,11 @@ function gsAdopt(text,rev){
 async function gsInit(){
   if(!(window.google&&google.script&&google.script.run))return;
   GS=true;setSync('☁ 連線 Google 雲端中…');
-  try{PASS=localStorage.getItem('rotaPass')||'';}catch(e){}
+  PASS=await passGet();
   for(let tries=0;tries<5;tries++){
     try{
       const r=await gsCall('getState',PASS);
-      try{localStorage.setItem('rotaPass',PASS);}catch(e){}
+      passSet(PASS);
       if(gsAdopt(r.data,r.rev)){renderAll();setSync('☁ 已和 Google 雲端同步');}
       else{gsDirty=true;await gsPush();}
       setInterval(gsPoll,20000);return;
@@ -534,14 +548,14 @@ async function fbInit(){
   if(!(window.firebase&&window.FIREBASE_CONFIG&&window.crypto&&crypto.subtle))return;
   try{const app=(firebase.apps||[]).find(a=>a.name==='rota')||firebase.initializeApp(window.FIREBASE_CONFIG,'rota');FB=app.firestore();}catch(e){FB=null;return;}
   setSync('☁ 連線中…');
-  let pass='';try{pass=localStorage.getItem('rotaPass')||'';}catch(e){}
+  let pass=await passGet();
   for(;;){
     if(!pass){pass=await askPass('請輸入排表通行碼（問負責的管家）：');if(!pass)continue;}
     fbKey=await sha256('rota|'+pass);
     let snap;try{snap=await fbRef('').get();}catch(e){setSync('☁ 連不到雲端，資料先存在這台裝置');FB=null;return;}
-    if(snap.exists){try{localStorage.setItem('rotaPass',pass);}catch(e){}break;}
+    if(snap.exists){passSet(pass);break;}
     const a=await confirmBox('找不到這個通行碼的排表資料。請確認通行碼有沒有打錯。',[['retry','重新輸入'],['new','我是負責人：用這個通行碼建立排表']]);
-    if(a==='new'){try{localStorage.setItem('rotaPass',pass);}catch(e){}fbDirty=true;await fbPush();break;}
+    if(a==='new'){passSet(pass);fbDirty=true;await fbPush();break;}
     pass='';
   }
   const fail=()=>setSync('☁ 雲端連線中斷，請重新整理頁面');
@@ -662,18 +676,18 @@ function mealIssues(c,P,d,m,g){
   return out;
 }
 
-/* ---- 生病／請假（每週） ---- */
+/* ---- 隔離／請假（每週） ---- */
 const PER=['早上','中午／下午','晚上'];
 function absOf(w,id){const a=(w.absent||{})[id];return a&&a.t?a:null;}
 function absHits(a,d,p){if(!a)return false;if(a.days.length&&!a.days.includes(d))return false;return p===undefined||!a.pers.length||a.pers.includes(p);}
-function absTxt(a){return `${a.t==='sick'?'生病':'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
+function absTxt(a){return `${a.t==='sick'?'隔離':'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
 function absIn(w,g,d,meal){return S.members.filter(m=>m.group===g&&absHits(absOf(w,m.id),d,meal));}
 const hostPer=s=>s<=1?0:s<=4?1:2;
 async function absentEdit(id){
   const w=cur(),m=MID[id];if(!m)return;const a=absOf(w,id)||{t:'',days:[],pers:[],note:''};
   const ck=(name,v,on,l)=>`<label><input type="checkbox" name="${name}" value="${v}" ${on?'checked':''}> ${l}</label>`;
   const html=`<b>${esc(m.name)}</b>（${m.group}組）　${ymd(w.start)} 這週<div class="abx" style="margin-top:8px">
-   <div><label><input type="radio" name="abT" value="" ${!a.t?'checked':''}> 正常</label><label><input type="radio" name="abT" value="sick" ${a.t==='sick'?'checked':''}> <span style="background:#ffc2c2;padding:0 4px">生病</span></label><label><input type="radio" name="abT" value="leave" ${a.t==='leave'?'checked':''}> <span style="background:#ffe08a;padding:0 4px">請假</span></label></div>
+   <div><label><input type="radio" name="abT" value="" ${!a.t?'checked':''}> 正常</label><label><input type="radio" name="abT" value="sick" ${a.t==='sick'?'checked':''}> <span style="background:#ffc2c2;padding:0 4px">隔離</span></label><label><input type="radio" name="abT" value="leave" ${a.t==='leave'?'checked':''}> <span style="background:#ffe08a;padding:0 4px">請假</span></label></div>
    <div style="margin-top:6px">哪天（選填，不選＝整週）：<br>${DAYS.map((x,d)=>ck('abD',d,a.days.includes(d),'週'+x)).join('')}</div>
    <div style="margin-top:6px">時段（選填，不選＝整天）：<br>${PER.map((x,p)=>ck('abP',p,a.pers.includes(p),x)).join('')}</div>
    <div style="margin-top:6px">備註：<input type="text" id="abN" value="${esc(a.note)}" style="width:70%" placeholder="例如：發燒、返鄉"></div></div>`;
@@ -690,7 +704,7 @@ function kitIssues(c,P,d,t,id){
   const out=[];const want=kitGender(c,d,t);
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}（與上週相反）`));
   if(m.sick) out.push(HARD('身體不適'));
-  {const a=absOf(c.w,id);if(absHits(a,d,t===0?1:2))out.push(HARD(a.t==='sick'?'當天生病':'當天請假'));}
+  {const a=absOf(c.w,id);if(absHits(a,d,t===0?1:2))out.push(HARD(a.t==='sick'?'當天隔離':'當天請假'));}
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(hasMeal(P,d,m.group)) out.push(HARD('當天組別有飯食服事'));
   if(c.sp.includes(m.group)&&d===0) out.push(HARD(`週一不排${c.spStr}組`));
@@ -710,7 +724,7 @@ function hostIssues(c,P,d,s,id){
   const out=[];const w=c.w;const want=w.cfg.hostGender[d][s];const n=s+1;
   const rd=(w.cfg.flags.outreach&&d===3)?2:d; const sp=c.sp.includes(m.group);
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}`));
-  {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD(a.t==='sick'?'當天生病':'當天請假'));}
+  {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD(a.t==='sick'?'當天隔離':'當天請假'));}
   if(m.sick) out.push(HARD('身體不適'));
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(m.floor==3&&!(d===1&&n>=3)) out.push(HARD('退休樓長只能排週二#3起'));
@@ -843,7 +857,9 @@ function autoHosts(w){
       for(const m of S.members){
         if(m.gender!==want)continue;
         const iss=hostIssues(c,P,d,s,m.id); if(iss.length)continue;
-        const sc=hostScore(c,d,s,m.id,iss); if(sc<bs){bs=sc;bid=m.id;}
+        let sc=hostScore(c,d,s,m.id,iss);
+        if(S.settings.mentoring&&k&&hosts[d][s]){const o=MID[hosts[d][s]];if(o&&o.term&&m.term&&o.term===m.term)sc+=150;}
+        if(sc<bs){bs=sc;bid=m.id;}
       }
       if(bid){arr[d][s]=bid;total+=bs;} else total+=5000;
     }
@@ -948,15 +964,15 @@ function rosterTable(w,inter){
   const maxM=Math.max(0,...col.map(x=>x.M.length)),maxF=Math.max(0,...col.map(x=>x.F.length));
   const cell=(m,mark)=>{if(!m)return '<td></td>';const cls=[];
     const ab=absOf(w,m.id);
-    if(inter){if(m.floor==1||m.floor==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');if(ab)cls.push(ab.t==='sick'?'abS':'abL');cls.push('pick');}
-    return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記生病／請假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
+    const fl=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;if(inter){if(fl==1||fl==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');if(ab)cls.push(ab.t==='sick'?'abS':'abL');cls.push('pick');}
+    return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記隔離／請假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
   let h=`<table class="t roster"><tr>${G.map(g=>`<th>${g}組</th>`).join('')}</tr>`;
   for(let i=0;i<maxM;i++) h+='<tr>'+col.map(x=>cell(x.M[i],'※')).join('')+'</tr>';
   for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'◎')).join('')+'</tr>';
-  if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>m.floor==1||m.floor==2).length;const ab=all.filter(m=>absOf(w,m.id)||m.sick).length;
+  if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return f==1||f==2;}).length;const ab=all.filter(m=>absOf(w,m.id)||m.sick).length;
       return `<td>共${all.length}・樓長${fl}<br><b style="color:${ab?'#c01818':'#1d6b33'}">缺${ab}</b>・可${all.length-fl-ab}</td>`;}).join('')+'</tr></table>';}
   else h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
-  if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>生病<span style="background:#ffe08a"></span>請假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適　<b>點名字可標記生病／請假</b>（小字＝哪幾天）；最下列：缺＝生病請假，可＝扣掉樓長和缺席</div>';
+  if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>隔離<span style="background:#ffe08a"></span>請假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適　<b>點名字可標記生病／請假</b>（小字＝哪幾天）；最下列：缺＝隔離請假，可＝扣掉樓長和缺席</div>';
   return h;
 }
 function kitTable(w,o){
@@ -1572,12 +1588,12 @@ function renderPost(){
   const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
   const cnt={};ppl.forEach(x=>cnt[x]=0);ws.forEach(n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
   let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);
-    t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
+    t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">張貼（上）</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}</td>`).join('')}</tr><tr><th class="h">張貼（下）</th>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
   $('#postBody').innerHTML=`<div class="bar"><b>張貼表單及公布組別輪值</b><span style="flex:1"></span><button class="b primary" data-act="ptAuto">自動輪流排</button><button class="b" data-act="ptPrint">列印此表</button></div>
    <div class="card" style="background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13.5px;line-height:2">
     ${semHTML()}從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
     行政組成員（用頓號分開）：<input type="text" data-pt="people" value="${esc(p.people)}" style="width:min(420px,90%)" placeholder="例如：甲、乙、丙、丁">
-    <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每格填兩位，用頓號分開；改完自動儲存。</div>
+    <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每週選兩位：張貼（上）、張貼（下）；改完自動儲存。</div>
     ${ppl.length?`<div style="font-size:12.5px">次數：${ppl.map(x=>`${esc(x)} ${cnt[x]||0}`).join('、')}</div>`:''}
    </div><div class="ptw">${t}</div>`;
 }
@@ -1601,7 +1617,8 @@ function ptAutoFill(all){
 }
 function ptPrintDoc(){
   const p=PT(),css=document.querySelector('style').textContent;const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
-  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th>W${n}</th>`).join('')}</tr><tr>${ch.map(n=>`<td>${esc(p.weeks[n]||'')}</td>`).join('')}</tr></table>`;}
+  const sp=n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean);
+  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th>W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">張貼（上）</th>${ch.map(n=>`<td>${esc(sp(n)[0]||'')}</td>`).join('')}</tr><tr><th class="h">張貼（下）</th>${ch.map(n=>`<td>${esc(sp(n)[1]||'')}</td>`).join('')}</tr></table>`;}
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center">張貼表單及公布組別表</h3>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 const openPrint=html=>{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(html);win.document.close();}else{try{window.print();}catch(e){}}};
@@ -1694,7 +1711,7 @@ function parseTables(rows,fname,out){
     if(map.group!==undefined){const g=nk(get('group')).replace(/組/g,'').toUpperCase();if(/^[A-Z]$/.test(g))p.group=g;}
     if(map.life!==undefined){const x=nk(get('life'));const n=cnNum(x.replace(/^(弟兄|姊妹)?第?/,'').replace(/組.*$/,''));if(n)p.life=String(n);}
     if(map.leader!==undefined&&xlYes(get('leader')))p.leader=true;
-    if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?3:xlYes(v)?2:0;}
+    if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?0:xlYes(v)?2:0;}
     for(const k of ['married','far','tpe','sick'])if(map[k]!==undefined)p[k]=xlYes(get(k));
     if(map.hall!==undefined)p.hall=get('hall');
     if(map.team!==undefined){const v=get('team');p.team=v?(TEAMS.find(t=>v.includes(t.replace('組','')))||''):'';}
@@ -1837,20 +1854,25 @@ async function xlImport(files){
   note(`已匯入${stTxt.length?`（${stTxt.map(k=>`第${STN[k-1]}階段`).join('、')}）`:''}。新加入 ${add.length} 位、更新 ${upd.length} 位。請到下面核對。`);
 }
 function xlTemplate(){
-  const h=['組別','性別','姓名','組長','樓長','期別','已婚','開展地','開展地遠','住雙北','專項組','會所','身體不適','備註'];
-  const ex=[['A','弟兄','王小明','是','','一期','','三重','是','是','','','',''],['A','姊妹','陳小華','','實習','二期','是','','','','書報組','','','']];
+  const h=['組別','性別','姓名','組長','樓長','期別','開展地','開展地遠','住雙北','專項組','會所','身體不適','備註'];
+  const ex=[['A','弟兄','王小明','是','','一期','三重','是','是','','','',''],['A','姊妹','陳小華','','實習','二期','','','','書報組','','','']];
   const csv='﻿'+[h,...ex].map(r=>r.map(c=>/[",\n]/.test(c)?`"${c.replace(/"/g,'""')}"`:c).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='學員名單範本.csv';document.body.appendChild(a);a.click();a.remove();
 }
+let rosterLife='all';
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
-  const rows=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1)||((b.leader?1:0)-(a.leader?1:0)));
+  const LN=lifeNums();if(rosterLife!=='all'&&rosterLife!=='none'&&!LN.includes(+rosterLife))rosterLife='all';
+  const lf=m=>+m.life||999;
+  const rows=S.members.filter(m=>rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife)).sort((a,b)=>lf(a)-lf(b)||String(a.lifeSub||'').localeCompare(String(b.lifeSub||''))||(a.gender===b.gender?0:a.gender==='M'?-1:1)||((b.leader?1:0)-(a.leader?1:0))||a.name.localeCompare(b.name,'zh-Hant'));
+  const noLife=S.members.filter(m=>!+m.life).length;
+  const tabs=`<div class="rtabs">${[['all',`全部（${S.members.length}）`],...LN.map(n=>[String(n),`${lifeName(n)}（${S.members.filter(m=>+m.life===n).length}）`]),...(noLife&&LN.length?[['none',`沒有生活組（${noLife}）`]]:[])].map(([k,l])=>`<button class="b ${rosterLife===k?'on':''}" data-act="rosterLife" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
-  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>小幫手※◎</th><th>樓長</th><th>期別</th><th>已婚</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習'],[2,'正式'],[3,'退休']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${cb(m,'married')}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',56)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
-  $('#rosterBody').innerHTML=html+'</table>';
+  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>小幫手※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  $('#rosterBody').innerHTML=tabs+html+'</table>';
 }
 function renderSettings(){
   const st=S.settings;
@@ -1860,7 +1882,7 @@ function renderSettings(){
    <label>學期週次</label><div>${semHTML().replace('<b>學期週次</b>　','')}</div>
    <label>特殊組別</label><input type="text" data-set="special" value="${esc(st.special)}" placeholder="例如 HIJK">
    <label>飯食表下方紅字</label><input type="text" data-set="mealFoot" value="${esc(st.mealFoot)}">
-   <label>期初帶領模式</label><label><input type="checkbox" data-set="mentoring" ${st.mentoring?'checked':''}> 幫廚盡量一位一期＋一位二期（學員名單要填期別）</label>
+   <label>期初帶領模式</label><label><input type="checkbox" data-set="mentoring" ${st.mentoring?'checked':''}> 幫廚、招待都盡量一位一期＋一位二期（學員名單要填期別；打勾後招待會改成每班 2 位）</label>
    <label>開展地遠的定義</label><input type="text" data-set="farNote" value="${esc(st.farNote)}">
    <label>資料備份</label><div><button class="b" data-act="export">匯出備份檔</button> <button class="b" data-act="import">匯入備份檔</button> <button class="b danger" data-act="reset">重設為初始資料</button></div>
   </div>
@@ -1885,7 +1907,7 @@ function renderSettings(){
   <p style="color:#777;font-size:13px">已經裝過、但點了會跳到網頁或圖示沒變：先長按圖示刪掉，再照上面步驟重裝一次。更新後看不到新功能：把 App 完全關掉再打開。</p>
   <h3>每週怎麼用</h3>
   <ol>
-   <li><b>第一次使用</b>：到「學員名單」補齊每個人的樓長、期別、已婚、開展地遠、住雙北、專項組、會所、身體不適。沒填的話，相關規則無法檢查。</li>
+   <li><b>第一次使用</b>：到「學員名單」補齊每個人的樓長、期別、開展地遠、住雙北、專項組、會所、身體不適。沒填的話，相關規則無法檢查。</li>
    <li><b>週一</b>：按「＋ 建立下一週」。問完輔訓後，在「本週設定」調整飯食時段（無／1組／2組）。</li>
    <li>按「一鍵自動排」。順序固定是飯食 → 幫廚 → 招待。</li>
    <li>任何格子都可以點一下手動改。候選名單會列出每個人違反哪些條件。改過的格子會自動 🔒 鎖定，重新自動排時保留。</li>
@@ -1905,10 +1927,61 @@ function renderSettings(){
 }
 function renderVision(){const e=$('#vision');if(e)e.textContent=(S.settings&&S.settings.vision)||'';}
 function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+const HELP={
+ week:['本週排表',`每週排飯食、幫廚、招待的地方。
+<ul><li><b>週次選單</b>：切換要看哪一週；旁邊的框可以寫本週特殊行動。</li>
+<li><b>＋ 建立下一週</b>：每週一按一次。會沿用上週的時段設定，<b>實習樓長自動變正式、正式樓長自動取消</b>。</li>
+<li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
+<li><b>本週設定</b>：飯食每餐幾組（無／1組／2組）、幫廚開不開、招待哪些班、性別、特殊時間。週六、主日沒有就選「無」，表上會打 X。</li>
+<li><b>一鍵自動排</b>：照順序排飯食→幫廚→招待；也可以只排其中一項。</li>
+<li><b>點格子</b>：手動選組別或人，按「確定並鎖定」後自動排不會動它。勾「這格純寫名字」可以直接寫個人名字。</li>
+<li><b>清除未鎖定的格子／全部解鎖</b>：重排前清空或解除鎖定。</li>
+<li><b>組別表點名字</b>：標記<b>隔離</b>（紅）或<b>請假</b>（黃），可選哪幾天、哪些時段；藍底＝樓長。最下列顯示各組可用人數。</li>
+<li><b>下方檢查清單</b>：紅字是一定要改的問題，點一下會跳到那一格。</li>
+<li><b>標記為已公告</b>：公告後按，避免之後不小心改到。</li></ul>`],
+ print:['列印預覽',`看列印出來的樣子。
+<ul><li><b>列印輪值表</b>：飯食、組別、幫廚、招待那一張。</li><li><b>列印幫廚簽到表</b>：第二張簽到用。</li><li><b>兩張都列印</b>：一次印兩張。</li></ul>手機上可以直接分享成 PDF。`],
+ lookup:['查詢名字',`輸入名字，看這個人本週（和最近幾週）被排了哪些服事，學員來問時用。`],
+ groups:['輔訓分組',`飯食分組和各組職務。
+<ul><li><b>名單階段</b>：第一／二／三階段各自有分組和職務，切換後排表就用那個階段。</li>
+<li><b>每週時段表</b>：調整這週的飯食、幫廚、招待時段，飯食和招待下面可以寫一行備註，會印在表下面。</li>
+<li><b>各組職務一覽</b>：飯食組長（※弟兄）、飯食小幫手（◎姊妹）、飯食點名，以及各生活組的手機點名、上課點名、收作業、成績登記。同一人兼兩種會問你確不確定。<b>自動補上空白的職務</b>、<b>列印職務表</b>。</li>
+<li><b>＋ 增加組別／－ 減少組別／自動平均分組</b>：調整組數、平均男女和樓長。</li>
+<li><b>特殊</b>：把某組設成專項組學員的特殊組別。</li>
+<li>每個人旁邊的選單可以直接換組。※ 組長、◎ 小幫手排在該組弟兄、姊妹的第一行。</li></ul>`],
+ hist:['服事紀錄',`每個人這學期招待、幫廚的累計次數，用來檢查有沒有排得不平均。`],
+ post:['貼表輪值',`行政組每週誰負責張貼表單和公布組別。
+<ul><li>先填<b>學期週次</b>和<b>行政組成員</b>（用頓號分開）。</li>
+<li>每週選兩位：<b>張貼（上）</b>、<b>張貼（下）</b>；連續兩週同一人會變紅字。</li>
+<li><b>自動輪流排</b>：平均輪流，不連續兩週。<b>列印此表</b>：印出來貼。</li></ul>`],
+ acts:['特殊行動排法',`<ul><li><b>本學期各週特殊行動</b>：在週次旁邊寫這週的特殊行動，會顯示在排表的週次旁。</li>
+<li><b>📅 匯入行事曆</b>：丟行事曆檔，會自動幫你填到對應的週次。</li>
+<li><b>特殊行動排法</b>：每種特殊行動要怎麼調整飯食／幫廚／招待，按<b>編輯</b>修改，每學期都可以參考。</li></ul>`],
+ arc:['學期留檔',`把這學期每週的表上傳留存，下學期可以參考。
+<ul><li><b>＋ 上傳留檔</b>：可一次選多個檔（照片、PDF、Excel）。檔名有週次或日期會自動選好週次。</li>
+<li>每個檔案可以<b>打開</b>、<b>下載</b>、改週次或<b>刪</b>。</li></ul>`],
+ handover:['交接職責',`行政組的交接說明和每週表單確認清單。
+<ul><li><b>編輯文字內容</b>：修改交接說明。</li><li>表單清單每週打勾確認；<b>＋ 新增</b>、<b>✕</b> 增刪項目。</li><li><b>列印交接職責</b>。</li></ul>`],
+ roster:['學員名單',`所有學員的資料，排表規則都靠這裡。
+<ul><li><b>上方分頁</b>：依生活組順序分頁，點「全部」看所有人。</li>
+<li><b>📄 匯入名單檔</b>：可一次選多個 Excel，一個檔有好幾個分頁也可以，會自己辨認（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別）。A–L 表的「第一／二／三階段」分頁會各自放進那個階段。</li>
+<li><b>樓長</b>：選實習樓長或正式樓長；每週「建立下一週」時實習會變正式、正式會取消。</li>
+<li><b>期別</b>：依學號自動算（最新一梯＝一期，前一梯＝二期）。</li>
+<li><b>＋ 新增學員</b>、<b>刪</b>；<b>下載 Excel 範本</b>。改完自動儲存。</li></ul>`],
+ settings:['設定與說明',`<ul><li><b>學期名稱、異象的經文</b>：顯示在表頭和左上角。</li>
+<li><b>學期週次</b>：設 W1 開始日期，和結束日期或週數。</li>
+<li><b>期初帶領模式</b>：幫廚、招待都盡量一位一期＋一位二期。</li>
+<li><b>匯出／匯入備份檔</b>：換手機或保險用。</li>
+<li>下面有<b>安裝到手機</b>的步驟和每週使用說明。</li></ul>`]};
+function showHelp(t){const h=HELP[t];if(!h)return;try{const k=JSON.parse(localStorage.getItem('rotaHelp')||'{}');k[t]=1;localStorage.setItem('rotaHelp',JSON.stringify(k));}catch(e){}
+  confirmBox(`<b style="font-size:16px">「${h[0]}」怎麼用</b><div class="hbody">${h[1]}</div><div style="font-size:12px;color:#777;margin-top:6px">忘記了隨時按右上角的 <b>？</b> 再看一次。</div>`,[['ok','知道了']]);}
+function helpFirst(t){let k={};try{k=JSON.parse(localStorage.getItem('rotaHelp')||'{}');}catch(e){}if(!k[t]&&$('#cfm').classList.contains('hidden'))showHelp(t);}
+setTimeout(()=>{const t=document.querySelector('nav .on')?.dataset.tab||'week';helpFirst(t);},2500);
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
   if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  setTimeout(()=>helpFirst(t),300);
 }
 
 /* ================= 手動選人 ================= */
@@ -2040,7 +2113,15 @@ function clearUnlocked(w,types){
 function act(a,el){
   const w=cur();
   switch(a){
-   case 'newWeek':{const last=S.weeks[S.weeks.length-1];const nw=blankWeek(addDays(last.start,7),last.cfg);nw.cfg.kitGender=Array.from({length:7},()=>['auto','auto']);S.weeks.push(nw);S.current=nw.start;save();renderWeek();if($('#tab-groups').classList.contains('on')||$('#tab-groups').offsetParent)renderGroups();break;}
+   case 'help':showHelp(document.querySelector('nav .on')?.dataset.tab||'week');break;
+   case 'rosterLife':rosterLife=el.dataset.k;renderRoster();break;
+   case 'newWeek':{const last=S.weeks[S.weeks.length-1];
+     // 樓長每週進階：實習→正式→取消；舊的那週留下當時的樓長
+     if(!last.fl)last.fl=Object.fromEntries(S.members.filter(m=>m.floor==1||m.floor==2).map(m=>[m.id,+m.floor]));
+     const up=S.members.filter(m=>m.floor==1).length,dn=S.members.filter(m=>m.floor==2).length;
+     S.members.forEach(m=>{if(m.floor==1)m.floor=2;else if(m.floor==2)m.floor=0;});
+     if(up||dn)note(`樓長已更新：${up} 位實習樓長改成正式樓長、${dn} 位正式樓長取消。`);
+     const nw=blankWeek(addDays(last.start,7),last.cfg);nw.cfg.kitGender=Array.from({length:7},()=>['auto','auto']);S.weeks.push(nw);S.current=nw.start;save();renderWeek();if($('#tab-groups').classList.contains('on')||$('#tab-groups').offsetParent)renderGroups();break;}
    case 'delWeek':if(S.weeks.length>1)ask(`確定刪除 ${ymd(w.start)} 這一週的排表？刪除後無法復原。`).then(y=>{if(!y)return;S.weeks=S.weeks.filter(x=>x!==w);S.current=S.weeks[S.weeks.length-1].start;save();renderWeek();});break;
    case 'autoAll':runAuto('all');break;
    case 'autoMeals':runAuto('m');break;
@@ -2125,7 +2206,7 @@ document.addEventListener('change',e=>{
     if(el.dataset.mf==='floor')v=Number(v);if(el.dataset.mf==='name')v=v.replace(/\s+/g,'');
     m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();return;
   }
-  if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();if(el.dataset.set==='vision')renderVision();return;}
+  if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.set==='mentoring'&&el.checked){const w=cur();w.cfg.flags=w.cfg.flags||{};w.cfg.flags.host2=true;note('期初帶領：本週招待改成每班 2 位（一期＋二期）。不需要時在「本週設定」取消「招待每班 2 位」。');}save();if(el.dataset.set==='vision')renderVision();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.id==='pkNames'&&PK){PK.names=el.checked;PK.cap=el.checked?99:PK.cap0;PK.sel=el.checked?(nameIds(cur(),PK.d,PK.i).slice()):cur().meals[PK.d][PK.i].slice();renderPicker();return;}
