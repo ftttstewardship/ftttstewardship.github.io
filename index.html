@@ -72,6 +72,20 @@ table.roster td.gray{background:#cfcfcf} table.roster td.green{background:#bfe8c
 table.mini{border-collapse:collapse;font-size:12px;width:100%;margin-top:6px} table.mini td,table.mini th{border:1px solid #ddd;padding:2px 4px;text-align:center}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20}
 #modal.hidden{display:none}
+.hs{max-width:1100px}
+.hs .bar{flex-wrap:wrap}
+table.hst{border-collapse:collapse;width:100%;background:var(--card);font-size:13px}
+table.hst th,table.hst td{border:1px solid #e3e3e3;padding:4px 6px;vertical-align:top;text-align:left}
+table.hst th{background:#f3f4f6;position:sticky;top:0}
+table.hst td.n{white-space:nowrap}
+table.hst td.c{text-align:center;width:44px;font-weight:600}
+table.hst td.c.hi{color:#c01818} table.hst td.c.lo{color:#1747d1}
+.chip{display:inline-block;border-radius:6px;padding:1px 6px;margin:1px 2px;background:#eef0f3;font-size:12px;white-space:nowrap}
+.chip.bad{background:#ffe3e3;color:#a01010;font-weight:600}
+.chip.ok{background:#ffeccc;color:#8a5200}
+.chip.cur{outline:2px solid #2f3a4a}
+.hmsg{font-size:11.5px;color:#a01010;margin-top:2px}
+.hmsg.okm{color:#8a5200}
 .gtool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
 .gwrap{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;align-items:flex-start}
 .gcol{background:var(--card);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.08);min-width:150px;width:150px;flex-shrink:0}
@@ -168,6 +182,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button data-tab="print">列印預覽</button>
     <button data-tab="lookup">查詢名字</button>
     <button data-tab="groups">輔訓分組</button>
+    <button data-tab="hist">服事紀錄</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
   </nav>
@@ -218,6 +233,19 @@ table.sg .stm{font-size:11px;color:#333}
   </div>
   <div id="grpWarn"></div>
   <div class="gwrap" id="grpBody"></div>
+</section>
+<section class="tab noprint" id="tab-hist">
+  <div class="hs">
+    <div class="bar">
+      <select id="hsType"><option value="all">招待＋幫廚</option><option value="h">只看招待</option><option value="k">只看幫廚</option></select>
+      <label><input type="checkbox" id="hsBad"> 只看有違反的人</label>
+      <select id="hsGender"><option value="">弟兄＋姊妹</option><option value="M">弟兄</option><option value="F">姊妹</option></select>
+      <input type="search" id="hsName" placeholder="找名字" style="width:110px">
+    </div>
+    <div style="font-size:12px;color:#777;margin:0 0 6px">本學期所有週次。紅色＝違反排表原則；橙色＝你已同意的例外；框起來的是目前選的這一週。次數紅色＝明顯偏多、藍色＝偏少（和同性別平均比較）。</div>
+    <div id="hsSum"></div>
+    <div style="overflow:auto"><div id="hsBody"></div></div>
+  </div>
 </section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
@@ -1052,6 +1080,43 @@ async function grpSp(g){
   if(await confirmBox(on?`要把 <b>${g} 組</b>從特殊組別取消嗎？`:`要把 <b>${g} 組</b>設為特殊組別嗎？<br><span style="color:#777;font-size:13px">目前特殊組別：${special().join('')||'（無）'}</span>`,[['ok',on?'取消特殊組別':'設為特殊組別'],['no','不要']])!=='ok')return;
   setSpecial(on?special().filter(x=>x!==g):[...special(),g]);save();renderGroups();
 }
+/* ---- 服事紀錄：本學期每個人的招待、幫廚日期，逐筆檢查 ---- */
+function histRecords(){
+  const rec={};const add=(id,x)=>(rec[id]=rec[id]||{h:[],k:[]})[x.t].push(x);
+  for(const w of S.weeks){
+    const c=ctx(w);const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};const ap=w.approved||{};const T=w.cellTime||{};
+    for(let d=0;d<7;d++)for(let s=0;s<8;s++){const ids=hostIds(P,d,s);const key=`h-${d}-${s}`;
+      ids.forEach(id=>{const iss=hostIssues(c,withoutHost(P,d,s,ids.filter(x=>x!==id)),d,s,id);const a=ap[key]&&ap[key].v===cellVal(w,key)?ap[key].msgs:[];
+        add(id,{t:'h',w:w.start,date:addDays(w.start,d),d,s,lbl:`#${s+1}`,time:T[key]||w.cfg.hostTime[d][s]||HOST_TIMES[s],bad:iss.filter(x=>!a.includes(x.msg)).map(x=>x.msg),okd:iss.filter(x=>a.includes(x.msg)).map(x=>x.msg)});});}
+    for(let d=0;d<5;d++)for(let t=0;t<2;t++){const ids=w.kitchen[d][t];const key=`k-${d}-${t}`;
+      ids.forEach(id=>{const Q={...P,kitchen:P.kitchen.map((r,dd)=>r.map((x,tt)=>dd===d&&tt===t?x.filter(y=>y!==id):x))};const iss=kitIssues(c,Q,d,t,id);const a=ap[key]&&ap[key].v===cellVal(w,key)?ap[key].msgs:[];
+        add(id,{t:'k',w:w.start,date:addDays(w.start,d),d,s:t,lbl:T[key]||KT[t],time:'',bad:iss.filter(x=>!a.includes(x.msg)).map(x=>x.msg),okd:iss.filter(x=>a.includes(x.msg)).map(x=>x.msg)});});}
+  }
+  Object.values(rec).forEach(r=>{r.h.sort((a,b)=>a.date.localeCompare(b.date)||a.s-b.s);r.k.sort((a,b)=>a.date.localeCompare(b.date)||a.s-b.s);});
+  return rec;
+}
+function renderHist(){
+  const type=$('#hsType').value,onlyBad=$('#hsBad').checked,gd=$('#hsGender').value,q=($('#hsName').value||'').replace(/\s/g,'');
+  const rec=histRecords();const G=groups();const curW=cur().start;
+  const ms=S.members.filter(m=>G.includes(m.group)).sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1)||a.name.localeCompare(b.name,'zh-Hant'));
+  // 同性別平均（只算可排的人）
+  const avg={};for(const g of ['M','F'])for(const t of ['h','k']){const xs=ms.filter(m=>m.gender===g&&!m.sick&&!isFL(m));avg[g+t]=xs.length?xs.reduce((a,m)=>a+((rec[m.id]||{})[t]||[]).length,0)/xs.length:0;}
+  const cnt=(m,t)=>{const n=((rec[m.id]||{})[t]||[]).length,a=avg[m.gender+t];const cls=isFL(m)||m.sick?'':n>=a+1.5?'hi':n<=a-1.5?'lo':'';return `<td class="c ${cls}">${n}</td>`;};
+  const chips=(xs)=>xs.map(x=>`<span class="chip ${x.bad.length?'bad':x.okd.length?'ok':''} ${x.w===curW?'cur':''}" title="${esc([...x.bad,...x.okd.map(y=>'（已同意）'+y)].join('；'))}">${md(x.date)}(${DAYS[x.d]})${x.t==='h'?' '+x.lbl:' '+esc(x.lbl)}</span>`).join('')
+    +xs.filter(x=>x.bad.length).map(x=>`<div class="hmsg">${md(x.date)}：${esc([...new Set(x.bad)].join('、'))}</div>`).join('')
+    +xs.filter(x=>!x.bad.length&&x.okd.length).map(x=>`<div class="hmsg okm">${md(x.date)} 已同意例外：${esc([...new Set(x.okd)].join('、'))}</div>`).join('');
+  let rows='',nBad=0,shown=0;
+  for(const m of ms){
+    if(gd&&m.gender!==gd)continue; if(q&&!m.name.includes(q))continue;
+    const r=rec[m.id]||{h:[],k:[]};const hb=r.h.some(x=>x.bad.length),kb=r.k.some(x=>x.bad.length);
+    const bad=type==='h'?hb:type==='k'?kb:hb||kb; if(bad)nBad++; if(onlyBad&&!bad)continue; shown++;
+    rows+=`<tr><td class="n">${m.group}　${esc(m.name)}${isFL(m)?' <span class="lb" style="font-size:10px;color:#777">樓長</span>':''}${m.sick?' <span style="font-size:10px;color:#c01818">不適</span>':''}</td>`
+      +(type!=='k'?cnt(m,'h')+`<td>${chips(r.h)||'<span style="color:#bbb">—</span>'}</td>`:'')
+      +(type!=='h'?cnt(m,'k')+`<td>${chips(r.k)||'<span style="color:#bbb">—</span>'}</td>`:'')+'</tr>';
+  }
+  $('#hsSum').innerHTML=`<div style="margin-bottom:6px">${nBad?`<b style="color:#c01818">有 ${nBad} 人違反排表原則</b>`:'<b style="color:#2a8a3e">✓ 沒有違反</b>'}　<span style="color:#777;font-size:12px">平均次數：弟兄招待 ${avg.Mh.toFixed(1)}、姊妹招待 ${avg.Fh.toFixed(1)}、弟兄幫廚 ${avg.Mk.toFixed(1)}、姊妹幫廚 ${avg.Fk.toFixed(1)}（不含樓長、身體不適）</span></div>`;
+  $('#hsBody').innerHTML=`<table class="hst"><tr><th>組／姓名</th>${type!=='k'?'<th>招待</th><th>招待日期</th>':''}${type!=='h'?'<th>幫廚</th><th>幫廚日期</th>':''}</tr>${rows||`<tr><td colspan="5" style="color:#888">${onlyBad?'沒有違反的人':'沒有資料'}</td></tr>`}</table>`;
+}
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+signSheetHTML(cur());}
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
@@ -1094,11 +1159,11 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
 }
 
 /* ================= 手動選人 ================= */
@@ -1257,8 +1322,8 @@ function act(a,el){
    case 'reset':ask('重設會清掉所有排表和名單修改，回到初始資料。確定？（建議先匯出備份）').then(y=>{if(!y)return;S=seed();migrate();save();renderAll();renderSettings();});break;
   }
 }
-document.addEventListener('input',e=>{if(e.target.id==='lkName')renderLookup();});
-document.addEventListener('change',e=>{if(e.target.id==='lkWeek')renderLookup();});
+document.addEventListener('input',e=>{if(e.target.id==='lkName')renderLookup();if(e.target.id==='hsName')renderHist();});
+document.addEventListener('change',e=>{if(e.target.id==='lkWeek')renderLookup();if(/^hs(Type|Bad|Gender)$/.test(e.target.id))renderHist();});
 document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');if(tb){switchTab(tb.dataset.tab);return;}
   const a=e.target.closest('[data-act]');if(a){e.preventDefault();act(a.dataset.act,a);return;}
