@@ -431,10 +431,13 @@ function seed(){
 /* ================= 狀態 ================= */
 let S,MID={};
 function reindex(){MID={};S.members.forEach(m=>MID[m.id]=m);}
+let migrateFix=false;
 function load(){try{S=JSON.parse(localStorage.getItem(LS_KEY));}catch(e){S=null;} if(!S||!S.members) S=seed();
   migrate();undoSnap=undoState();}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo();}});
 function migrate(){
+  // 本學期 7/27 那週是 W1（行政組確認）；之前不小心被改到的開始日期修回來，只修 2026 下半年的設定
+  {const p=S.settings&&S.settings.post;if(p&&p.w1&&p.w1!=='2026-07-27'&&p.w1>'2026-07-01'&&p.w1<'2027-01-01'){const N=p.end?Math.floor(dayDiff(p.end,p.w1)/7)+1:0;p.w1='2026-07-27';if(N>0&&p.end<'2026-07-27')p.end='';migrateFix=true;}}
   S.members.forEach(m=>{if(m.floor==3)m.floor=0;});
   S.members.forEach(m=>{if(m.team===undefined){m.team=m.outreach?'開展組':m.shepherd?'呼牧組':'';delete m.outreach;delete m.shepherd;}});
   S.weeks.sort((a,b)=>a.start<b.start?-1:1);
@@ -593,6 +596,7 @@ function fbApply(){
   S.current=S.weeks.some(w=>w.start===keep)?keep:S.weeks[S.weeks.length-1].start;
   migrate();undoSnap=undoState();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
   if(JSON.stringify(fbDocs())!==before)renderAll();
+  if(migrateFix){migrateFix=false;fbSchedule();}
   setSync('☁ 已和雲端同步');
 }
 function fbSchedule(){if(!FB||!fbKey)return;fbDirty=true;setSync('☁ 儲存中…');clearTimeout(fbTimer);fbTimer=setTimeout(fbPush,1200);}
