@@ -72,6 +72,22 @@ table.roster td.gray{background:#cfcfcf} table.roster td.green{background:#bfe8c
 table.mini{border-collapse:collapse;font-size:12px;width:100%;margin-top:6px} table.mini td,table.mini th{border:1px solid #ddd;padding:2px 4px;text-align:center}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20}
 #modal.hidden{display:none}
+.ho{max-width:900px}
+.ho .doc{background:var(--card);border-radius:10px;padding:14px 18px;box-shadow:0 1px 3px rgba(0,0,0,.08);line-height:1.8;white-space:pre-wrap;font-size:14.5px}
+.ho textarea{width:100%;box-sizing:border-box;min-height:420px;font-size:14px;line-height:1.7;padding:10px;border:1px solid #ccc;border-radius:8px}
+.ho h3{margin:18px 0 8px}
+table.fm{border-collapse:collapse;width:100%;background:var(--card);font-size:13.5px}
+table.fm th,table.fm td{border:1px solid #bbb;padding:3px 5px;text-align:center}
+table.fm td.l{text-align:left}
+table.fm input[type=text]{width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:4px;padding:2px 4px;font-size:13px}
+table.fm input.q{width:56px}
+table.pt{border-collapse:collapse;margin:0 auto 12px;background:#fff}
+.ptw{overflow-x:auto}
+table.pt th,table.pt td{border:1px solid #333;padding:3px 6px;text-align:center;font-size:13.5px;min-width:96px}
+table.pt th.h{min-width:84px;font-weight:400}
+table.pt td.cur,table.pt th.cur{background:#fff3c4}
+table.pt input{width:96px;border:1px solid #ddd;border-radius:4px;text-align:center;font-size:13px;padding:2px}
+table.pt .dt{font-size:10.5px;color:#777;font-weight:400}
 .hs{max-width:1100px}
 .hs .bar{flex-wrap:wrap}
 table.hst{border-collapse:collapse;width:100%;background:var(--card);font-size:13px}
@@ -183,6 +199,8 @@ table.sg .stm{font-size:11px;color:#333}
     <button data-tab="lookup">查詢名字</button>
     <button data-tab="groups">輔訓分組</button>
     <button data-tab="hist">服事紀錄</button>
+    <button data-tab="post">貼表輪值</button>
+    <button data-tab="handover">交接職責</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
   </nav>
@@ -247,6 +265,8 @@ table.sg .stm{font-size:11px;color:#333}
     <div style="overflow:auto"><div id="hsBody"></div></div>
   </div>
 </section>
+<section class="tab noprint" id="tab-post"><div class="ho" style="max-width:1000px" id="postBody"></div></section>
+<section class="tab noprint" id="tab-handover"><div class="ho" id="hoBody"></div></section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
@@ -1119,6 +1139,92 @@ function renderHist(){
   $('#hsSum').innerHTML=`<div style="margin-bottom:6px">${nBad?`<b style="color:#c01818">有 ${nBad} 人違反排表原則</b>`:'<b style="color:#2a8a3e">✓ 沒有違反</b>'}　<span style="color:#777;font-size:12px">平均次數：弟兄招待 ${avg.Mh.toFixed(1)}、姊妹招待 ${avg.Fh.toFixed(1)}、弟兄幫廚 ${avg.Mk.toFixed(1)}、姊妹幫廚 ${avg.Fk.toFixed(1)}（不含樓長、身體不適）</span></div>`;
   $('#hsBody').innerHTML=`<table class="hst"><tr><th>組／姓名</th>${type!=='k'?'<th>招待</th><th>招待日期</th>':''}${type!=='h'?'<th>幫廚</th><th>幫廚日期</th>':''}</tr>${rows||`<tr><td colspan="5" style="color:#888">${onlyBad?'沒有違反的人':'沒有資料'}</td></tr>`}</table>`;
 }
+/* ---- 交接職責 ---- */
+const HO_TEXT=`壹　服事異象
+一　經節：
+歌羅西書第一章二十五節，『我照神為你們所賜我的管家職分，作了召會的執事，要完成神的話。』
+二　標語：
+我們都領受了管家職分，就是受託將神的恩典分賜給神所揀選的人。
+三　職事話語：
+　　台灣福音工作全時間訓練，乃是這份獨一的新約職事底下的訓練，在帶領方向、話語供應上，都緊緊跟隨這份職事。我們藉着這個訓練認識這份職事，而能成為新約的眾執事。因此，服事這個訓練，就是服事這份職事並與這份職事同負一軛。在行政組的服事中，為著訓練的往前，學員們能在這裏受到良好的成全，的確需要各項行政的服事托住。
+　　歌羅西書第一章二十五節，『我照神為你們所賜我的管家職分，作了召會的執事，要完成神的話。』行政組領受了管家的職分，就是受託將神的恩典分賜給神所揀選的人。所以，無論是在背後的服事或是與學員、輔訓的交通，我們需要一再重溫異象，將神的恩典供應給神家中的親人，所以我們所服事的事務乃是為着服事人，而管家最重要的是顯為忠信。在五年福音化台灣的行動前，有兩位弟兄為着這個榮耀的出發，花了一年多的時間，在台島各地豫備住處、交通工具及開展所需各樣的庶務，使各地開展的同工們，能因著事務上豫備齊全、配合聖靈的工作，李弟兄稱這樣的服事為『備辦』。雖然行政組服事包含許多瑣碎的事務，卻因這異象使我們喜樂、有動力的服事。
+
+貳　主要職責
+一　安排飯食與招待服事輪值表。
+二　印製訓練所需各類表單。
+
+參　行政服事
+一　內容：
+　1　經綸組：安排飯食、招待服事輪值表。
+　2　膏抹組：複印表單及發放表單。
+➢　一樓招待室：物品保管或轉交表、招待簽到表、掛號包裹記錄表、醫務組口罩登記表、訪客記錄表、離開課室登記表、招待服事注意事項內容。
+➢　其他表單：喔主耶穌卡、飯食留餐表、藥品放置申請表、已婚外宿申請表、搭乘電梯申請表、不跑步申請表、專項服事登記表、遺留物品領取登記表、熱食影印洗烘衣機。
+
+●　行政組各類表單電子檔編輯檔都在輔訓雲端內（會將連結存在群組的記事本）。
+●　紙本類表單都放在鐵櫃下方（分為：原始檔和可拿取兩種）。`;
+const HO_FORMS=[['登記表','信件包裹登記表'],['登記表','招待交接紀錄表'],['登記表','辦公室冰箱食品寄放登記表'],['登記表','臨時停車紀錄卡'],['小單','喔！主耶穌'],['小單','藥品申請單'],['小單','飯食留餐單'],['簽到表','招待簽到表'],['簽到表','幫廚簽到表','','','與經綸組配合']];
+function HO(){const st=S.settings;if(!st.handover)st.handover={text:HO_TEXT,forms:HO_FORMS.map(([cat,name,qty,place,note])=>({cat,name,qty:qty||'',place:place||'',note:note||''})),checks:{}};return st.handover;}
+let hoEdit=false;
+function renderHandover(){
+  const h=HO(),w=cur(),ck=h.checks[w.start]||{};
+  let t='';const cats=[];h.forms.forEach((f,i)=>{if(!cats.length||cats[cats.length-1].cat!==f.cat)cats.push({cat:f.cat,n:0});cats[cats.length-1].n++;});
+  let ci=0,left=0,no=0;
+  h.forms.forEach((f,i)=>{let catTd='';if(left===0){const c=cats[ci++];left=c.n;no=0;catTd=`<td rowspan="${c.n}" style="writing-mode:vertical-rl;letter-spacing:4px;width:28px">${esc(c.cat)}</td>`;}left--;no++;
+    t+=`<tr>${catTd}<td style="width:36px">${no}</td><td class="l">${esc(f.name)}</td><td><input type="text" class="q" data-ho="qty" data-i="${i}" value="${esc(f.qty)}"></td><td><input type="checkbox" data-hock="${i}" ${ck[i]?'checked':''}></td><td><input type="text" data-ho="place" data-i="${i}" value="${esc(f.place)}"></td><td><input type="text" data-ho="note" data-i="${i}" value="${esc(f.note)}"></td><td style="width:30px"><button class="b" style="padding:0 6px" data-act="hoDel" data-i="${i}">✕</button></td></tr>`;});
+  const done=h.forms.filter((f,i)=>ck[i]).length;
+  $('#hoBody').innerHTML=`<div class="bar"><b>行政組交接職責</b><span style="flex:1"></span>${hoEdit?'<button class="b primary" data-act="hoSave">儲存內容</button><button class="b" data-act="hoCancel">取消</button>':'<button class="b" data-act="hoEdit">編輯文字內容</button>'}<button class="b" data-act="hoPrint">列印交接職責</button></div>
+   ${hoEdit?`<textarea id="hoText">${esc(h.text)}</textarea>`:`<div class="doc">${esc(h.text)}</div>`}
+   <h3>行政組各類表單確認　<span style="font-size:13px;font-weight:400;color:#555">${ymd(w.start)} 這週：已確認 ${done}／${h.forms.length}</span></h3>
+   <div style="font-size:12px;color:#777;margin-bottom:4px">「確認」每週分開記錄（看的是「本週排表」選的那一週）；數量、位置、備註改完自動儲存，大家都看得到。</div>
+   <table class="fm"><tr><th colspan="2">序號</th><th>項目</th><th>每週<br>列印數量</th><th>確認</th><th>儲放位置</th><th>備註</th><th></th></tr>${t}</table>
+   <div class="bar" style="margin-top:6px"><select id="hoCat">${[...new Set(h.forms.map(f=>f.cat).concat(['登記表','小單','簽到表']))].map(c=>`<option>${esc(c)}</option>`).join('')}</select><input type="text" id="hoNew" placeholder="新增表單名稱" style="width:180px"><button class="b" data-act="hoAdd">＋ 新增</button></div>`;
+}
+function hoPrintDoc(){
+  const h=HO(),css=document.querySelector('style').textContent;
+  const rows=h.forms.map((f,i)=>`<tr><td>${esc(f.cat)}</td><td class="l">${esc(f.name)}</td><td>${esc(f.qty)}</td><td></td><td>${esc(f.place)}</td><td>${esc(f.note)}</td></tr>`).join('');
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>行政組交接職責</title><style>${css}\nbody{background:#fff;padding:0 6mm}.doc{white-space:pre-wrap;line-height:1.8;font-size:13.5px}</style></head><body><h2 style="text-align:center">行政組</h2><div class="doc">${esc(h.text)}</div><h3 style="text-align:center;break-before:page">行政組各類表單確認</h3><table class="fm"><tr><th>類別</th><th>項目</th><th>每週列印數量</th><th>確認</th><th>儲放位置</th><th>備註</th></tr>${rows}</table><script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+}
+/* ---- 貼表、公布組別輪值 ---- */
+function PT(){const st=S.settings;if(!st.post)st.post={w1:addDays('2026-12-07',-19*7),from:3,to:20,people:'',weeks:{}};return st.post;}
+const weekNo=start=>Math.floor(dayDiff(start,PT().w1)/7)+1;
+function renderPost(){
+  const p=PT(),cw=weekNo(cur().start);const ppl=p.people.split(/[、,，\s]+/).filter(Boolean);
+  const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
+  const cnt={};ppl.forEach(x=>cnt[x]=0);ws.forEach(n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
+  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);
+    t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr>${ch.map(n=>`<td class="${n===cw?'cur':''}"><input type="text" data-pw="${n}" value="${esc(p.weeks[n]||'')}" placeholder="兩位"></td>`).join('')}</tr></table>`;}
+  $('#postBody').innerHTML=`<div class="bar"><b>張貼表單及公布組別輪值</b><span style="flex:1"></span><button class="b primary" data-act="ptAuto">自動輪流排</button><button class="b" data-act="ptPrint">列印此表</button></div>
+   <div class="card" style="background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13.5px;line-height:2">
+    第 1 週（W1）開始日期：<input type="date" data-pt="w1" value="${p.w1}">　從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
+    行政組成員（用頓號分開）：<input type="text" data-pt="people" value="${esc(p.people)}" style="width:min(420px,90%)" placeholder="例如：甲、乙、丙、丁">
+    <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每格填兩位，用頓號分開；改完自動儲存。</div>
+    ${ppl.length?`<div style="font-size:12.5px">次數：${ppl.map(x=>`${esc(x)} ${cnt[x]||0}`).join('、')}</div>`:''}
+   </div><div class="ptw">${t}</div>`;
+}
+function ptAutoFill(all){
+  const p=PT();const ppl=p.people.split(/[、,，\s]+/).filter(Boolean);if(ppl.length<2){note('請先填行政組成員（至少 2 位）。');return false;}
+  const cnt={},last={},pair={};ppl.forEach(x=>{cnt[x]=0;last[x]=-9;});
+  const sp=v=>(v||'').split(/[、,，\s]+/).filter(Boolean);
+  for(let n=+p.from;n<=+p.to;n++){
+    let cur2=sp(p.weeks[n]);
+    if(all||cur2.length<2){
+      cur2=cur2.filter(x=>ppl.includes(x)).slice(0,all?0:2);
+      while(cur2.length<2){
+        const c=ppl.filter(x=>!cur2.includes(x)).map(x=>({x,sc:cnt[x]*10+(last[x]===n-1?25:0)+(cur2.length?(pair[[cur2[0],x].sort().join()]||0)*8:0)+ppl.indexOf(x)*0.01}));
+        c.sort((a,b)=>a.sc-b.sc);cur2.push(c[0].x);
+      }
+      p.weeks[n]=cur2.join('、');
+    }
+    cur2.forEach(x=>{cnt[x]=(cnt[x]||0)+1;last[x]=n;});if(cur2.length===2){const k=cur2.slice().sort().join();pair[k]=(pair[k]||0)+1;}
+  }
+  return true;
+}
+function ptPrintDoc(){
+  const p=PT(),css=document.querySelector('style').textContent;const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
+  let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th>W${n}</th>`).join('')}</tr><tr>${ch.map(n=>`<td>${esc(p.weeks[n]||'')}</td>`).join('')}</tr></table>`;}
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center">張貼表單及公布組別表</h3>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+}
+const openPrint=html=>{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(html);win.document.close();}else{try{window.print();}catch(e){}}};
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+'<div class="noprint" style="margin:28px 0 0;padding:8px 12px;background:#2f3a4a;color:#fff;border-radius:8px;font-weight:600">第 2 張：幫廚簽到輪值表（按上方「列印幫廚簽到表」可以單獨列印）</div>'+signSheetHTML(cur()).replace('class="sign"','class="sign" style="border-top:none;margin-top:8px"');}
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
@@ -1161,11 +1267,11 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
 }
 
 /* ================= 手動選人 ================= */
@@ -1312,6 +1418,15 @@ function act(a,el){
    case 'delMember':{const m=MID[el.dataset.mid];if(m)ask(`確定刪除 ${m.name}？過去排表中的這個人會顯示為「(已刪除)」。`).then(y=>{if(!y)return;S.members=S.members.filter(x=>x!==m);reindex();save();renderRoster();});break;}
    case 'export':saveFile(`排表備份_${addDays(cur().start,0)}.json`,JSON.stringify(S,null,1),'application/json');break;
    case 'prevWeek':showPrev();break;
+   case 'hoEdit':hoEdit=true;renderHandover();break;
+   case 'hoCancel':hoEdit=false;renderHandover();break;
+   case 'hoSave':HO().text=$('#hoText').value;hoEdit=false;save();renderHandover();break;
+   case 'hoPrint':openPrint(hoPrintDoc());break;
+   case 'hoDel':{const h=HO(),i=+el.dataset.i;ask(`刪除「${h.forms[i].name}」？`).then(y=>{if(!y)return;h.forms.splice(i,1);h.checks={};save();renderHandover();});break;}
+   case 'hoAdd':{const nm=($('#hoNew').value||'').trim();if(!nm)break;const h=HO(),cat=$('#hoCat').value;let at=h.forms.map(f=>f.cat).lastIndexOf(cat);at=at<0?h.forms.length:at+1;h.forms.splice(at,0,{cat,name:nm,qty:'',place:'',note:''});h.checks={};save();renderHandover();break;}
+   case 'ptPrint':openPrint(ptPrintDoc());break;
+   case 'ptAuto':{const p=PT();const filled=Object.values(p.weeks).some(v=>v&&v.trim());
+     (filled?confirmBox('要怎麼自動排？',[['empty','只補空白的週'],['all','全部重新排'],['no','取消']]):Promise.resolve('all')).then(a=>{if(a==='no')return;if(ptAutoFill(a==='all')){save();renderPost();}});break;}
    case 'prevWeek2':showPrev2();break;
    case 'grpAdd':grpAdd();break;
    case 'grpDel':grpDel();break;
@@ -1349,6 +1464,10 @@ document.addEventListener('change',e=>{
     m[el.dataset.mf]=v;save();if(el.closest('#tab-groups'))renderGroups();return;
   }
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();return;}
+  if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
+  if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
+  if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
+  if(el.dataset.pw){PT().weeks[el.dataset.pw]=el.value.trim();save();renderPost();return;}
   if(el.id==='importFile'&&el.files[0]){
     const f=el.files[0];const rd=new FileReader();
     rd.onload=()=>{let d=null;try{d=JSON.parse(rd.result);if(!d.members||!d.weeks)d=null;}catch(x){d=null;}el.value='';if(!d){note('這不是排表備份檔。');return;}ask(`匯入 ${f.name}？目前的資料會被取代。`).then(y=>{if(!y)return;S=d;migrate();save();renderAll();renderSettings();});};
