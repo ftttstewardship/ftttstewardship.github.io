@@ -296,7 +296,9 @@ table.sg .stm{font-size:11px;color:#333}
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
-    <span style="color:#777">名單是從輪值表照片辨識的，請核對姓名。灰底＝樓長（實習／正式）。改完自動儲存。</span>
+    <button class="b primary" data-act="xlImport">📄 匯入 Excel 名單</button>
+    <button class="b" data-act="xlTemplate">下載 Excel 範本</button>
+    <span style="color:#777">Excel 第一列放欄位名稱（至少要有「姓名」）。灰底＝樓長（實習／正式）。改完自動儲存。</span>
   </div>
   <div id="rosterBody"></div>
 </section>
@@ -308,6 +310,7 @@ table.sg .stm{font-size:11px;color:#333}
 <div id="prevModal" class="hidden noprint"><div class="pbox"><div class="phead"><span id="prevTitle" style="flex:1"></span><button class="b" data-act="prevClose">關閉</button></div><div class="pbody"><div id="prevSheet"></div></div></div></div>
 <div id="cfm" class="hidden noprint"><div class="cbox"><div id="cfmBody"></div><div class="cfoot" id="cfmFoot"></div></div></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
+<input type="file" id="xlFile" accept=".xlsx,.csv,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" style="display:none">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
@@ -1358,6 +1361,105 @@ function ptPrintDoc(){
 }
 const openPrint=html=>{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(html);win.document.close();}else{try{window.print();}catch(e){}}};
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+'<div class="noprint" style="margin:28px 0 0;padding:8px 12px;background:#2f3a4a;color:#fff;border-radius:8px;font-weight:600">第 2 張：幫廚簽到輪值表（按上方「列印幫廚簽到表」可以單獨列印）</div>'+signSheetHTML(cur()).replace('class="sign"','class="sign" style="border-top:none;margin-top:8px"');}
+/* ---- 匯入 Excel 名單（不需外部套件：直接解壓 .xlsx） ---- */
+async function unzip(buf){
+  const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break;}
+  if(e<0)throw new Error('zip');
+  const n=dv.getUint16(e+10,true);let o=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(o,true)!==0x02014b50)break;
+    const meth=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
+    const name=new TextDecoder().decode(u.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;
+    if(!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml|workbook\.xml)$/.test(name))continue;
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const data=u.slice(ds,ds+cs);
+    out[name]=meth===0?new TextDecoder().decode(data):await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  }
+  return out;
+}
+async function xlsxSheets(buf){
+  const z=await unzip(buf);const P=x=>new DOMParser().parseFromString(x,'application/xml');
+  const ss=z['xl/sharedStrings.xml']?[...P(z['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+  const col=r=>{let c=0;for(const ch of r.replace(/\d+/g,''))c=c*26+ch.charCodeAt(0)-64;return c-1;};
+  return Object.keys(z).filter(k=>k.includes('worksheets/')).sort((a,b)=>+a.match(/(\d+)\.xml/)[1]-+b.match(/(\d+)\.xml/)[1]).map(k=>{
+    const rows=[];for(const r of P(z[k]).getElementsByTagName('row')){const row=[];
+      for(const c of r.getElementsByTagName('c')){const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val='';
+        if(t==='s')val=v?ss[+v.textContent]||'':'';else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else val=v?v.textContent:'';
+        row[col(c.getAttribute('r')||'A')]=String(val).trim();}
+      rows.push([...row].map(x=>x||''));}
+    return rows;});
+}
+function csvRows(t){const rows=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'');
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=ch;}
+    else if(ch==='"')q=true;else if(ch===','||ch==='\t'){row.push(f.trim());f='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(f.trim());rows.push(row);row=[];f='';}else f+=ch;}
+  if(f||row.length){row.push(f.trim());rows.push(row);}return rows;}
+const XL_COLS=[['name',/姓名|名字|^名$|name/i],['leader',/組長/],['group',/組別|生活組|輔訓|^組$|^group/i],['gender',/性別|弟兄.?姊妹|gender/i],['floor',/樓長/],['term',/期別|^期$|期數/],['married',/已婚|婚/],['far',/地遠|遠/],['field',/開展/],['tpe',/雙北/],['team',/專項/],['hall',/會所/],['sick',/身體|不適/],['note',/備註|note/i]];
+const xlYes=v=>!!v&&!/^(否|no|n|0|x|×|false|無|-|—|不是|非)$/i.test(v.trim());
+function xlParse(sheets){
+  const people=[],warn=[];
+  for(const rows of sheets){
+    const hi=rows.slice(0,15).findIndex(r=>r.some(c=>/姓名|名字|^name$/i.test(c)));if(hi<0)continue;
+    const map={};rows[hi].forEach((h,i)=>{h=h.replace(/\s/g,'');if(!h)return;const hit=XL_COLS.find(([k,re])=>re.test(h)&&map[k]===undefined);if(hit)map[hit[0]]=i;});
+    let secG='';
+    for(const r of rows.slice(hi+1)){
+      const get=k=>map[k]===undefined?'':(r[map[k]]||'').trim();
+      let nm=get('name');const joined=r.join('').trim();
+      if(!nm){if(/^(弟兄|男)/.test(joined))secG='M';else if(/^(姊妹|女)/.test(joined))secG='F';continue;}
+      if(/^(弟兄|姊妹)$/.test(nm)){secG=nm==='弟兄'?'M':'F';continue;}
+      const p={name:nm,leader:false};
+      if(/^[※●]/.test(nm)){p.leader=true;p.name=nm.slice(1).trim();}
+      const g=get('gender');p.gender=/^(男|弟兄|兄|m)/i.test(g)?'M':/^(女|姊妹|姊|f)/i.test(g)?'F':(nm[0]==='※'?'M':nm[0]==='●'?'F':secG);
+      if(map.group!==undefined){const gr=get('group').replace(/組/g,'').trim().toUpperCase();p.group=/^[A-Z]$/.test(gr)?gr:'';}
+      if(map.leader!==undefined)p.leader=p.leader||xlYes(get('leader'));
+      if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?3:xlYes(v)?2:0;}
+      if(map.term!==undefined){const v=get('term');p.term=/一|1/.test(v)?'1':/二|2/.test(v)?'2':'';}
+      for(const k of ['married','far','tpe','sick'])if(map[k]!==undefined)p[k]=xlYes(get(k));
+      for(const k of ['field','hall','note'])if(map[k]!==undefined)p[k]=get(k);
+      if(map.team!==undefined){const v=get('team');p.team=v?(TEAMS.find(t=>v.includes(t.replace('組','')))||''):'';if(v&&!p.team)warn.push(`${p.name} 的專項組「${v}」看不懂，先不填`);}
+      if(!p.gender)warn.push(`${p.name} 沒有性別（先當姊妹，匯入後請在名單改）`);
+      people.push(p);
+    }
+  }
+  return {people,warn};
+}
+async function xlImport(f){
+  let sheets;
+  try{
+    if(/\.xls$/i.test(f.name)){note('這是舊版 .xls 檔。請在 Excel 選「另存新檔」→ 存成 .xlsx 再匯入。');return;}
+    if(/\.csv$/i.test(f.name)||f.type==='text/csv'){const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes('�'))t=new TextDecoder('big5').decode(buf);sheets=[csvRows(t)];}
+    else sheets=await xlsxSheets(await f.arrayBuffer());
+  }catch(x){note('讀不到這個檔案。請確認是 .xlsx 或 .csv。');return;}
+  const {people,warn}=xlParse(sheets);
+  if(!people.length){note('找不到名單。Excel 要有一列欄位名稱，裡面要有「姓名」。可以先按「下載 Excel 範本」照著填。');return;}
+  const byName=new Map(S.members.map(m=>[m.name,m]));
+  const upd=people.filter(p=>byName.has(p.name)),add=people.filter(p=>!byName.has(p.name));
+  const xn=new Set(people.map(p=>p.name)),gone=S.members.filter(m=>!xn.has(m.name));
+  const M=people.filter(p=>p.gender==='M').length,F=people.filter(p=>p.gender==='F').length;
+  const gs=[...new Set(people.map(p=>p.group).filter(Boolean))].sort();
+  const prev=people.slice(0,8).map(p=>`${p.group?p.group+'組 ':''}${p.gender==='M'?'兄':p.gender==='F'?'姊':'?'} ${esc(p.name)}${p.leader?' ※●':''}${p.team?' '+esc(p.team):''}`).join('<br>');
+  const html=`<b>${esc(f.name)}</b><br>讀到 <b>${people.length}</b> 位（弟兄 ${M}、姊妹 ${F}）${gs.length?`，組別：${gs.join('')}`:'，沒有組別欄（之後可到「輔訓分組」自動分組）'}。<br>
+    新加入 <b>${add.length}</b> 位、已在名單中會更新資料 <b>${upd.length}</b> 位${gone.length?`、目前名單有 <b>${gone.length}</b> 位不在 Excel 裡`:''}。
+    ${warn.length?`<div style="color:#c01818;margin-top:6px;font-size:13px">${warn.slice(0,8).map(esc).join('<br>')}${warn.length>8?`<br>…還有 ${warn.length-8} 項`:''}</div>`:''}
+    <div style="margin-top:6px;font-size:12px;color:#555;background:#f5f5f5;padding:6px;border-radius:6px">前幾位：<br>${prev}${people.length>8?'<br>…':''}</div>`;
+  const btn=[['merge','匯入（保留不在 Excel 的人）']];if(gone.length)btn.push(['replace',`匯入並移除那 ${gone.length} 位`]);btn.push(['no','取消']);
+  const a=await confirmBox(html,btn);if(a!=='merge'&&a!=='replace')return;
+  if(a==='replace'&&await confirmBox(`確定移除：${gone.slice(0,15).map(m=>esc(m.name)).join('、')}${gone.length>15?'…':''}？<br><span style="font-size:13px;color:#777">以前的排表裡他們會顯示為「(已刪除)」。</span>`,[['ok','確定移除'],['no','不要移除']])!=='ok')return;
+  let n=0;
+  for(const p of people){const m=byName.get(p.name);const base={leader:false,floor:0,term:'',married:false,field:'',far:false,tpe:false,team:'',hall:'',sick:false,note:''};
+    const d={...p};if(!d.gender)delete d.gender;if(d.group===undefined)delete d.group;
+    if(m)Object.assign(m,d);else S.members.push({id:'m'+Date.now().toString(36)+(n++),group:'',gender:p.gender||'F',...base,...d,name:p.name});}
+  if(a==='replace'){const ids=new Set(gone.map(m=>m.id));S.members=S.members.filter(m=>!ids.has(m.id));}
+  reindex();if(typeof syncLeaders==='function'&&S.settings.stg){/* 組長以 Excel 為準，寫回目前階段 */const r=curRoles();S.members.filter(m=>m.leader).forEach(m=>{if(!m.group)return;r[m.group]=r[m.group]||{};const k=m.gender==='M'?'ldM':'ldF';if(!r[m.group][k])r[m.group][k]=m.id;});syncLeaders();}
+  save();renderAll();renderRoster();note(`已匯入 ${people.length} 位。請到下面核對。`);
+}
+function xlTemplate(){
+  const h=['組別','性別','姓名','組長','樓長','期別','已婚','開展地','開展地遠','住雙北','專項組','會所','身體不適','備註'];
+  const ex=[['A','弟兄','王小明','是','','一期','','三重','是','是','','','',''],['A','姊妹','陳小華','','實習','二期','是','','','','書報組','','','']];
+  const csv='﻿'+[h,...ex].map(r=>r.map(c=>/[",\n]/.test(c)?`"${c.replace(/"/g,'""')}"`:c).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='學員名單範本.csv';document.body.appendChild(a);a.click();a.remove();
+}
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
   const rows=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1));
@@ -1571,6 +1673,8 @@ function act(a,el){
    case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc(el.dataset.kind));win.document.close();}else{try{window.print();}catch(e){}}break;}
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
    case 'import':$('#importFile').click();break;
+   case 'xlImport':$('#xlFile').click();break;
+   case 'xlTemplate':xlTemplate();break;
    case 'reset':ask('重設會清掉所有排表和名單修改，回到初始資料。確定？（建議先匯出備份）').then(y=>{if(!y)return;S=seed();migrate();save();renderAll();renderSettings();});break;
   }
 }
@@ -1605,6 +1709,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
   if(el.dataset.pw){const W=PT().weeks,n=el.dataset.pw,pr=(W[n]||'').split(/[、,，\s]+/).filter(Boolean);const a=[pr[0]||'',pr[1]||''];a[+el.dataset.pi]=el.value;W[n]=a.filter(Boolean).join('、');save();renderPost();return;}
+  if(el.id==='xlFile'&&el.files[0]){const f=el.files[0];el.value='';xlImport(f);return;}
   if(el.id==='importFile'&&el.files[0]){
     const f=el.files[0];const rd=new FileReader();
     rd.onload=()=>{let d=null;try{d=JSON.parse(rd.result);if(!d.members||!d.weeks)d=null;}catch(x){d=null;}el.value='';if(!d){note('這不是排表備份檔。');return;}ask(`匯入 ${f.name}？目前的資料會被取代。`).then(y=>{if(!y)return;S=d;migrate();save();renderAll();renderSettings();});};
