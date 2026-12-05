@@ -1,0 +1,128 @@
+rules_version = '2';
+// 點心室：資料庫安全規則（這是目前發布在 Firebase 主控台上的版本）
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function ownerEmails() {
+      return exists(/databases/$(database)/documents/owners/list)
+        ? get(/databases/$(database)/documents/owners/list).data.emails
+        : ['liangenchen@citcnew.org.tw'];
+    }
+
+    // 負責人在網頁上幫忙設定密碼建立的帳號（不必再驗證 Email）
+    function ownerUids() {
+      return exists(/databases/$(database)/documents/owners/list)
+        ? get(/databases/$(database)/documents/owners/list).data.get('uids', [])
+        : [];
+    }
+
+    function signedIn() { return request.auth != null; }
+    // 管理者：登入時選「管理者」、輸入正確驗證碼的裝置（不用信箱）
+    function isManager() {
+      return signedIn() && exists(/databases/$(database)/documents/managers/$(request.auth.uid));
+    }
+    function isOwner() {
+      return isManager() || signedIn() && request.auth.token.email != null
+        && request.auth.token.email.lower() in ownerEmails()
+        && (request.auth.token.email_verified == true || request.auth.uid in ownerUids());
+    }
+    function isMember() {
+      return isOwner() || (signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid)));
+    }
+    // 服事者：負責人核准的帳號（map），或從學員名單直接指定的人（keys）
+    function helperData() { return get(/databases/$(database)/documents/access/helpers).data; }
+    function isHelper() {
+      return signedIn() && isMember()
+        && exists(/databases/$(database)/documents/access/helpers)
+        && ((request.auth.uid in helperData().get('map', {}) && helperData().get('map', {})[request.auth.uid] != null)
+          || (exists(/databases/$(database)/documents/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.get('key', '') in helperData().get('keys', {})));
+    }
+    function canWrite() { return isOwner() || isHelper(); }
+    // 本學期第一週：不是管理者的人只能看這一週之後的週次（管理者的網頁會自動更新）
+    function weekFloor() {
+      return exists(/databases/$(database)/documents/settings/weekFloor)
+        ? get(/databases/$(database)/documents/settings/weekFloor).data.key : '0000-00-00';
+    }
+    // 管理者驗證碼：管理者在網頁上更新後存在 secret/managerCode（只存打亂後的代碼）
+    function mgrCodeOk(c) {
+      let h = hashing.sha256(c).toHexString().lower();
+      let stored = exists(/databases/$(database)/documents/secret/managerCode)
+        ? get(/databases/$(database)/documents/secret/managerCode).data.get('hash', '') : '';
+      return stored != '' ? h == stored
+        : h in ['d0caafadc1b81693ce98b9cdd17f82a9b4e636116c4fac7e510979a9d804fe10', '6470707be252182c420b4382f2fa25e5099fc102fec5ac9f60369c36447d5672'];
+    }
+
+    match /products/{id} { allow read: if isMember(); allow write: if canWrite(); }
+    match /students/{id} { allow read: if isMember(); allow write: if canWrite(); }
+    match /weeks/{id} {
+      allow get: if isOwner() || (isMember() && id >= weekFloor());
+      allow list: if isOwner();
+      allow write: if canWrite() && (isOwner() || id >= weekFloor());
+    }
+    match /config/{id}   { allow read: if isMember(); allow write: if canWrite(); }
+
+    match /settings/{id} { allow read: if isMember(); allow write: if isOwner(); }
+    match /access/{id}   { allow read: if isMember(); allow write: if isOwner(); }
+
+    match /requests/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow write: if isOwner() || (isMember() && request.auth.uid == uid);
+    }
+
+    match /profiles/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // 成員：用「學號＋名字」比對名單（rosterKeys），或用通行碼（選用）
+    match /members/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid && (
+        (request.resource.data.key is string
+          && exists(/databases/$(database)/documents/rosterKeys/$(request.resource.data.key)))
+        || (exists(/databases/$(database)/documents/secret/gate)
+          && request.resource.data.code == get(/databases/$(database)/documents/secret/gate).data.code));
+      allow delete: if isOwner();
+      allow update: if false;
+    }
+
+    match /rosterKeys/{k} { allow read, write: if canWrite(); }
+
+    match /owners/{id} {
+      allow read: if isOwner();
+      allow write: if isOwner() && request.resource.data.emails is list && request.resource.data.emails.size() > 0;
+    }
+
+    // 管理者：驗證碼正確才建立得了（規則裡只存驗證碼打亂後的代碼）
+    match /managers/{uid} {
+      allow read: if isOwner() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.code is string
+        && request.resource.data.name is string && request.resource.data.name.trim().upper() == 'FTTT'
+        && mgrCodeOk(request.resource.data.code);
+      allow delete: if isOwner();
+      allow update: if false;
+    }
+
+    // 操作紀錄：誰改了什麼（可以復原）；服事者只看得到自己的
+    match /logs/{id} {
+      allow create: if canWrite() && request.resource.data.uid == request.auth.uid;
+      allow read: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow update: if (isOwner() || (signedIn() && resource.data.uid == request.auth.uid))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['undone', 'undoneAt', 'undoneBy']);
+      allow delete: if isOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    match /secret/{id} { allow read, write: if isOwner(); }
+
+    // 排表助手：通行碼打亂後的 64 碼當作資料位置，知道通行碼的人才找得到；不能列出全部
+    match /rota/{key} {
+      allow get: if key.size() == 64;
+      allow create, update: if key.size() == 64 && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+      match /weeks/{w} {
+        allow read, delete: if key.size() == 64;
+        allow create, update: if key.size() == 64 && request.resource.data.data is string && request.resource.data.data.size() < 900000;
+      }
+    }
+  }
+}
