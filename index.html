@@ -197,6 +197,7 @@ table.rl td.ov{background:#fff3c4}
 .cand{display:flex;gap:8px;align-items:flex-start;padding:6px;border-radius:6px;cursor:pointer}
 .cand:hover{background:#f3f5ff}
 .cand.sel{background:#e7ecff}
+.pkchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-weight:400}.pkchips .b{padding:4px 10px;font-size:13px}.pkchips .b.on{background:#2f3a4a;color:#fff;border-color:#2f3a4a}
 .cand .nm{min-width:110px;font-weight:600}
 .cand.bad .nm{color:var(--err)}
 .cand .iss{font-size:12px;color:#555}
@@ -1934,7 +1935,7 @@ const HELP={
 <li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
 <li><b>本週設定</b>：飯食每餐幾組（無／1組／2組）、幫廚開不開、招待哪些班、性別、特殊時間。週六、主日沒有就選「無」，表上會打 X。</li>
 <li><b>一鍵自動排</b>：照順序排飯食→幫廚→招待；也可以只排其中一項。</li>
-<li><b>點格子</b>：手動選組別或人，按「確定並鎖定」後自動排不會動它。勾「這格純寫名字」可以直接寫個人名字。</li>
+<li><b>點格子</b>：手動選組別或人，按「確定」就填好；需要固定時按「確定並鎖定」，自動排才不會動它。選人時上方有「※飯食組長／◎飯食小幫手／飯食點名者」按鈕可以直接挑；所有人都會列出來，有違規的紅字寫原因，選了會再問你。勾「這格純寫名字」可以直接寫個人名字。</li>
 <li><b>清除未鎖定的格子／全部解鎖</b>：重排前清空或解除鎖定。</li>
 <li><b>組別表點名字</b>：標記<b>隔離</b>（紅）或<b>請假</b>（黃），可選哪幾天、哪些時段；藍底＝樓長。最下列顯示各組可用人數。</li>
 <li><b>下方檢查清單</b>：紅字是一定要改的問題，點一下會跳到那一格。</li>
@@ -1994,39 +1995,46 @@ function openPicker(key,banner,done){
   if(t==='h'){if(!hostActive(w,d,i)&&!hostIds(w,d,i).length)return;cap=hostCap(w);}
   const nmode=t==='m'&&nameCell(w,d,i);
   const curv=nmode?nameIds(w,d,i):t==='m'?w.meals[d][i]:t==='k'?w.kitchen[d][i]:hostIds(w,d,i);
-  PK={key,t,d,i,cap:nmode?99:cap,cap0:cap,names:nmode,sel:curv.slice(),banner,done,time:(w.cellTime||{})[key]||''};
+  PK={key,t,d,i,cap:nmode?99:cap,cap0:cap,names:nmode,sel:curv.slice(),banner,done,time:(w.cellTime||{})[key]||'',rf:''};
   $('#modal').classList.remove('hidden');renderPicker();
 }
+const RF={ld:['ldM'],hp:['ldF'],meal:['meal']},RF_TXT={ld:'※ 飯食組長',hp:'◎ 飯食小幫手',meal:'飯食點名者'};
+function roleHolders(kind){const r=curRoles(),ks=RF[kind]||[],out=new Set();for(const g of groups())for(const k of ks){const id=r[g]&&r[g][k];if(id)out.add(id);}return out;}
+const roleTag=id=>{const t=rolesOf(id).filter(k=>GK.includes(k)).map(k=>k==='ldM'?'※組長':k==='ldF'?'◎小幫手':'飯點');return t.length?'（'+t.join('・')+'）':'';};
 function candidatesFor(w,c,t,d,i,sel){
   const base={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};let cands=[],title='';
   if(t==='m'&&PK&&PK.names){
     title=`週${DAYS[d]} ${MEALS[i]}・飯食（寫名字）`;
-    cands=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1)).map(m=>({v:m.id,label:`${m.group} ${m.name}`,iss:[],info:'',score:0}));
+    cands=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1)).map(m=>({v:m.id,label:`${m.group} ${m.name}${roleTag(m.id)}`,iss:[],info:'',score:0}));
   }else if(t==='m'){
     title=`週${DAYS[d]} ${MEALS[i]}・飯食`;
     cands=c.groups.map(g=>{const P={...base,meals:base.meals.map((r,dd)=>r.map((x,mm)=>dd===d&&mm===i?sel.filter(y=>y!==g):x))};
       return {v:g,label:g+'組',iss:mealIssues(c,P,d,i,g),info:`本週已${groupMealCount({meals:base.meals.map((r,dd)=>r.map((x,mm)=>dd===d&&mm===i?[]:x))},g)}次・特殊時段累計${c.h.mealSp[g]||0}`,score:0};});
   }else if(t==='k'){
     const want=kitGender(c,d,i);title=`週${DAYS[d]} ${KT[i]}・幫廚（${genderTxt(want)}）`;
-    cands=S.members.filter(m=>m.gender===want||sel.includes(m.id)).map(m=>{const P={...base,kitchen:base.kitchen.map((r,dd)=>r.map((x,tt)=>dd===d&&tt===i?sel.filter(y=>y!==m.id):x))};
-      return {v:m.id,label:`${m.group} ${m.name}`,iss:kitIssues(c,P,d,i,m.id),info:`幫廚累計${c.h.kit[m.id]||0}次`,score:c.h.kit[m.id]||0};});
+    cands=S.members.map(m=>{const P={...base,kitchen:base.kitchen.map((r,dd)=>r.map((x,tt)=>dd===d&&tt===i?sel.filter(y=>y!==m.id):x))};const wg=m.gender!==want;
+      return {v:m.id,wg,label:`${m.group} ${m.name}${roleTag(m.id)}`,iss:kitIssues(c,P,d,i,m.id),info:`幫廚累計${c.h.kit[m.id]||0}次`,score:c.h.kit[m.id]||0};});
   }else{
     const want=w.cfg.hostGender[d][i];title=`週${DAYS[d]} #${i+1}（${w.cfg.hostTime[d][i]||HOST_TIMES[i]}）・招待（${genderTxt(want)}）`;
-    cands=S.members.filter(m=>m.gender===want||sel.includes(m.id)).map(m=>{const P=withoutHost(base,d,i,sel.filter(y=>y!==m.id));const l=c.h.lastHost[m.id];
-      return {v:m.id,label:`${m.group} ${m.name}`,iss:hostIssues(c,P,d,i,m.id),info:`招待累計${c.h.host[m.id]||0}次${l?`・上次 ${md(l.date)} #${l.s+1}`:''}`,score:c.h.host[m.id]||0};});
+    cands=S.members.map(m=>{const P=withoutHost(base,d,i,sel.filter(y=>y!==m.id));const l=c.h.lastHost[m.id];const wg=m.gender!==want;
+      return {v:m.id,wg,label:`${m.group} ${m.name}${roleTag(m.id)}`,iss:hostIssues(c,P,d,i,m.id),info:`招待累計${c.h.host[m.id]||0}次${l?`・上次 ${md(l.date)} #${l.s+1}`:''}`,score:c.h.host[m.id]||0};});
   }
-  cands.sort((a,b)=>(sel.includes(b.v)-sel.includes(a.v))||a.iss.length-b.iss.length||a.score-b.score);
+  cands.sort((a,b)=>(sel.includes(b.v)-sel.includes(a.v))||((a.wg?1:0)-(b.wg?1:0))||a.iss.length-b.iss.length||a.score-b.score);
   return {title,cands};
 }
 function renderPicker(){
   const w=cur(),c=ctx(w),{t,d,i,cap,sel}=PK;
-  const {title,cands}=candidatesFor(w,c,t,d,i,sel);
+  let {title,cands}=candidatesFor(w,c,t,d,i,sel);
+  const person=t!=='m'||PK.names;
+  if(person&&PK.rf){const hs=roleHolders(PK.rf);cands=cands.filter(x=>hs.has(x.v)||sel.includes(x.v));}
+  const nBad=cands.filter(x=>x.iss.length).length;
+  const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp],['meal',RF_TXT.meal]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
   const st=$('#mList').scrollTop;
-  $('#mHead').innerHTML=esc(title+(PK.names?'':`（${cap}${t==='m'?'組':'位'}）`)+(w.locks[PK.key]?'　🔒':''))+(PK.banner?`<div style="margin-top:6px;font-weight:400;font-size:13px;color:#a01010;background:#fff0f0;padding:6px 8px;border-radius:6px">${esc(PK.banner)}</div>`:'');
+  $('#mHead').innerHTML=esc(title+(PK.names?'':`（${cap}${t==='m'?'組':'位'}）`)+(w.locks[PK.key]?'　🔒':''))+chips+`<div style="font-size:12px;font-weight:400;color:#777;margin-top:4px">${PK.names?'可選任何人':`共 ${cands.length} 位，<span style="color:#c01818">${nBad} 位有違規（紅色，列出原因）</span>；選了有違規的會再問你確不確定`}</div>`+(PK.banner?`<div style="margin-top:6px;font-weight:400;font-size:13px;color:#a01010;background:#fff0f0;padding:6px 8px;border-radius:6px">${esc(PK.banner)}</div>`:'');
   $('#mList').innerHTML=cands.map(x=>`<div class="cand ${sel.includes(x.v)?'sel':''} ${x.iss.length?'bad':''}" data-act="cand" data-v="${x.v}"><input type="checkbox" ${sel.includes(x.v)?'checked':''} tabindex="-1"><span class="nm">${esc(x.label)}</span><span class="iss">${esc(x.info)}${x.iss.length?'<br>'+x.iss.map(y=>`<span class="e">✗ ${esc(y.msg)}</span>`).join('　'):'　<span style="color:#2a8a3e">✓ 符合</span>'}</span></div>`).join('');
   $('#mList').scrollTop=st;
   $('#mFoot').innerHTML=(t==='m'?`<label class="pkmode"><input type="checkbox" id="pkNames" ${PK.names?'checked':''}> 這格純寫名字（不排組別，可選任何人、不限人數）</label>`:'')+`<label style="flex-basis:100%;display:flex;gap:8px;align-items:center">${t==='m'?'備註':'名字旁的時間'}：<input type="text" id="pkTime" style="flex:1" placeholder="例如 1000-1300（探親假、特殊行動用；空白就不顯示）" value="${esc(PK.time)}"></label>
-    <span style="flex:1;color:#777">已選 ${sel.length}${PK.names?' 位':'／'+cap}</span>${w.locks[PK.key]?'<button class="b" data-act="pkUnlock">解除鎖定</button>':''}<button class="b" data-act="pkClear">清空</button>${PK.done?'<button class="b" data-act="pkStop">其餘的都先空著</button><button class="b" data-act="pkCancel">這格先空著</button>':'<button class="b" data-act="pkCancel">取消</button>'}<button class="b primary" data-act="pkOk">確定並鎖定</button>`;
+    <span style="flex:1;color:#777">已選 ${sel.length}${PK.names?' 位':'／'+cap}</span>${w.locks[PK.key]?'<button class="b" data-act="pkUnlock">解除鎖定</button>':''}<button class="b" data-act="pkClear">清空</button>${PK.done?'<button class="b" data-act="pkStop">其餘的都先空著</button><button class="b" data-act="pkCancel">這格先空著</button>':'<button class="b" data-act="pkCancel">取消</button>'}<button class="b primary" data-act="pkOk">確定</button><button class="b" data-act="pkLock" title="鎖定後自動排不會改這格">確定並鎖定 🔒</button>`;
 }
 function closePicker(){const d=PK&&PK.done;PK=null;$('#modal').classList.add('hidden');if(d)d();}
 
@@ -2045,13 +2053,13 @@ function getCell(w,key){const [t,d,i]=keyParts(key);return t==='m'?w.meals[d][i]
 function setCell(w,key,sel){const [t,d,i]=keyParts(key);if(t==='m')w.meals[d][i]=sel.slice().sort();else if(t==='k')w.kitchen[d][i]=sortIds(sel.slice());else{const v=sortIds(sel.slice());w.hosts[d][i]=v[0]||null;H2(w)[d][i]=v[1]||null;}}
 const valLabel=(t,v)=>t==='m'?v+'組':(MID[v]?`${MID[v].group} ${MID[v].name}`:'?');
 function cellIssues(w,key){return [...new Set((checkAll(w).cells[key]||[]).map(x=>x.msg))];}
-function approveCell(w,key){
-  w.locks[key]=true;w.approved=w.approved||{};
+function approveCell(w,key,lock=true){
+  if(lock)w.locks[key]=true;w.approved=w.approved||{};
   const is=cellIssues(w,key); if(is.length) w.approved[key]={v:cellVal(w,key),msgs:is}; else delete w.approved[key];
 }
-async function pickerOk(){
+async function pickerOk(lock){
   const w=cur(),{key,t,sel}=PK;const tm=($('#pkTime')?.value||'').trim();
-  if(t==='m'&&PK.names){const [,d,i]=keyParts(key);w.mealNames=w.mealNames||{};w.mealNames[key]=sel.slice();w.meals[d][i]=[];w.cellTime=w.cellTime||{};if(tm)w.cellTime[key]=tm;else delete w.cellTime[key];w.locks[key]=true;save();renderWeek();closePicker();return;}
+  if(t==='m'&&PK.names){const [,d,i]=keyParts(key);w.mealNames=w.mealNames||{};w.mealNames[key]=sel.slice();w.meals[d][i]=[];w.cellTime=w.cellTime||{};if(tm)w.cellTime[key]=tm;else delete w.cellTime[key];if(lock)w.locks[key]=true;save();renderWeek();closePicker();return;}
   if(t==='m'&&w.mealNames)delete w.mealNames[key];
   const old=getCell(w,key);
   setCell(w,key,sel);
@@ -2061,7 +2069,7 @@ async function pickerOk(){
     if(ans!=='ok'){setCell(w,key,old);return;}
   }
   w.cellTime=w.cellTime||{}; if(tm) w.cellTime[key]=tm; else delete w.cellTime[key];
-  approveCell(w,key);save();renderWeek();closePicker();
+  approveCell(w,key,!!lock);save();renderWeek();closePicker();
 }
 
 /* ================= 事件 ================= */
@@ -2135,7 +2143,10 @@ function act(a,el){
    case 'goto':openPicker(el.dataset.k);break;
    case 'absent':absentEdit(el.dataset.ab);break;
    case 'cand':{const v=el.dataset.v,s=PK.sel;if(s.includes(v))PK.sel=s.filter(x=>x!==v);else if(PK.cap===1)PK.sel=[v];else if(s.length<PK.cap)s.push(v);else{s.pop();s.push(v);}renderPicker();break;}
-   case 'pkOk':pickerOk();break;
+   case 'pkOk':pickerOk(false);break;
+   case 'pkLock':pickerOk(true);break;
+   case 'pkRf':PK.rf=el.dataset.rf;renderPicker();break;
+   case 'pkAddAll':{const hs=roleHolders(PK.rf);hs.forEach(id=>{if(!PK.sel.includes(id))PK.sel.push(id);});renderPicker();break;}
    case 'pkClear':PK.sel=[];renderPicker();break;
    case 'pkCancel':closePicker();break;
    case 'pkUnlock':delete w.locks[PK.key];save();renderPicker();renderWeek();break;

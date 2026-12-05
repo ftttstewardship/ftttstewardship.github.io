@@ -1,5 +1,5 @@
 /* 排表助手：離線快取。改了網頁後把版本號加 1，手機就會抓新版。 */
-const VERSION = "rota-v28";
+const VERSION = "rota-v29";
 const SHELL = ["./", "./index.html", "./firebase-config.js", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png"];
 const CDN = ["www.gstatic.com"];
 const CDN_CACHE = "rota-cdn-1";
