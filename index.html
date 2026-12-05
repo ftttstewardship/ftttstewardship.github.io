@@ -72,6 +72,19 @@ table.roster td.gray{background:#cfcfcf} table.roster td.green{background:#bfe8c
 table.mini{border-collapse:collapse;font-size:12px;width:100%;margin-top:6px} table.mini td,table.mini th{border:1px solid #ddd;padding:2px 4px;text-align:center}
 #modal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:20}
 #modal.hidden{display:none}
+#prevModal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:25}
+#prevModal.hidden{display:none}
+#prevModal .pbox{background:#fff;border-radius:12px;width:min(1100px,96vw);max-height:92vh;display:flex;flex-direction:column}
+#prevModal .phead{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid #eee;font-weight:600}
+#prevModal .pbody{overflow:auto;padding:10px}
+.lk{max-width:720px}
+.lk input[type=search]{font-size:16px;padding:8px 10px;width:100%;box-sizing:border-box;border:1px solid #ccc;border-radius:8px}
+.lkp{background:var(--card);border-radius:10px;padding:12px 14px;margin-top:10px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.lkp h4{margin:0 0 6px;font-size:16px}
+.lkp table{border-collapse:collapse;width:100%;font-size:14px}
+.lkp td{border-top:1px solid #eee;padding:6px 4px;vertical-align:top}
+.lkp td.k{width:56px;color:#555;font-weight:600;white-space:nowrap}
+.lkp .none{color:#888}
 .mbox{background:#fff;border-radius:12px;width:min(660px,94vw);max-height:88vh;display:flex;flex-direction:column}
 .mhead{padding:14px 16px;border-bottom:1px solid #eee;font-weight:600}
 .mlist{overflow:auto;padding:8px 12px;flex:1}
@@ -132,6 +145,7 @@ table.sg .stm{font-size:11px;color:#333}
   <nav>
     <button data-tab="week" class="on">本週排表</button>
     <button data-tab="print">列印預覽</button>
+    <button data-tab="lookup">查詢名字</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
   </nav>
@@ -142,6 +156,7 @@ table.sg .stm{font-size:11px;color:#333}
     <b>週次</b> <select id="weekSel"></select>
     <button class="b" data-act="newWeek">＋ 建立下一週</button>
     <button class="b danger" data-act="delWeek">刪除此週</button>
+    <button class="b" data-act="prevWeek">查看上週</button>
     <span style="flex:1"></span>
     <span id="pubInfo" style="color:#777;font-size:12px"></span>
   </div>
@@ -164,6 +179,13 @@ table.sg .stm{font-size:11px;color:#333}
   <div class="bar noprint"><button class="b primary" data-act="print">列印 / 存成 PDF</button><button class="b" data-act="dlPrint" id="dlPrintBtn" style="display:none">下載列印用檔案</button><span style="color:#777">紅字＝標記公告後又修改過的格子</span></div>
   <div class="sheetwrap"><div id="printSheet"></div></div>
 </section>
+<section class="tab noprint" id="tab-lookup">
+  <div class="lk">
+    <div class="bar"><b>週次</b> <select id="lkWeek"></select></div>
+    <input type="search" id="lkName" placeholder="輸入名字（打一個字也可以）" autocomplete="off">
+    <div id="lkOut"></div>
+  </div>
+</section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
@@ -176,6 +198,7 @@ table.sg .stm{font-size:11px;color:#333}
 </section>
 </main>
 <div id="modal" class="hidden noprint"><div class="mbox"><div class="mhead" id="mHead"></div><div class="mlist" id="mList"></div><div class="mfoot" id="mFoot"></div></div></div>
+<div id="prevModal" class="hidden noprint"><div class="pbox"><div class="phead"><span id="prevTitle" style="flex:1"></span><button class="b" data-act="prevClose">關閉</button></div><div class="pbody"><div id="prevSheet"></div></div></div></div>
 <div id="cfm" class="hidden noprint"><div class="cbox"><div id="cfmBody"></div><div class="cfoot" id="cfmFoot"></div></div></div>
 <input type="file" id="importFile" accept=".json" style="display:none">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -227,9 +250,9 @@ function defaultCfg(){
     hostOn,hostGender,hostTime,flags:{outreach:false,prophesy:false}};
 }
 function blankWeek(start,cfg){
-  const c=cfg?clone(cfg):defaultCfg(); c.flags={outreach:false,prophesy:false};
+  const c=cfg?clone(cfg):defaultCfg(); c.flags={outreach:false,prophesy:false,host2:!!(cfg&&cfg.flags&&cfg.flags.host2)};
   return {start,cfg:c,meals:Array.from({length:5},()=>[[],[],[]]),kitchen:Array.from({length:5},()=>[[],[]]),
-    hosts:Array.from({length:7},()=>Array(8).fill(null)),locks:{},published:null};
+    hosts:Array.from({length:7},()=>Array(8).fill(null)),hosts2:Array.from({length:7},()=>Array(8).fill(null)),locks:{},published:null};
 }
 function seed(){
   const members=[];let n=0;
@@ -411,7 +434,12 @@ const weekAt=(start,off)=>S.weeks.find(w=>w.start===addDays(start,off));
 const groups=()=>[...new Set(S.members.map(m=>m.group))].sort();
 const special=()=>(S.settings.special||'').toUpperCase().split('').filter(c=>/[A-Z]/.test(c));
 const isLocked=(w,t,d,i)=>!!w.locks[`${t}-${d}-${i}`];
-const planOf=w=>({meals:clone(w.meals),kitchen:clone(w.kitchen),hosts:clone(w.hosts)});
+const planOf=w=>({meals:clone(w.meals),kitchen:clone(w.kitchen),hosts:clone(w.hosts),hosts2:clone(H2(w))});
+const H2=w=>w.hosts2||(w.hosts2=Array.from({length:7},()=>Array(8).fill(null)));
+const host2On=w=>!!(w.cfg.flags&&w.cfg.flags.host2);
+const hostCap=w=>host2On(w)?2:1;
+const hostIds=(P,d,s)=>[P.hosts[d][s],P.hosts2&&P.hosts2[d]?P.hosts2[d][s]:null].filter(Boolean);
+const withoutHost=(P,d,s,keep)=>{const k=keep.filter(Boolean);return {...P,hosts:P.hosts.map((r,dd)=>r.map((x,ss)=>dd===d&&ss===s?(k[0]||null):x)),hosts2:(P.hosts2||Array.from({length:7},()=>Array(8).fill(null))).map((r,dd)=>r.map((x,ss)=>dd===d&&ss===s?(k[1]||null):x))};};
 
 function effMealCap(w,d,m){if(w.cfg.flags.outreach&&d===3&&m===2)return 0;return +w.cfg.mealCap[d][m]||0;}
 function kitActive(w,d,t){
@@ -425,14 +453,14 @@ function histFor(w){
   const h={host:{},kit:{},lastHost:{},slot:{},monF:{},sunS:{},tueP:{},mealTot:{},mealSp:{}};
   const inc=(o,k)=>o[k]=(o[k]||0)+1;
   for(const x of S.weeks){ if(x.start>=w.start) continue;
-    x.hosts.forEach((row,d)=>row.forEach((id,s)=>{ if(!id)return; inc(h.host,id);
+    [x.hosts,x.hosts2||[]].forEach(HH=>HH.forEach((row,d)=>row.forEach((id,s)=>{ if(!id)return; inc(h.host,id);
       const date=addDays(x.start,d); const l=h.lastHost[id]; if(!l||l.date<date) h.lastHost[id]={date,d,s};
       h.slot[id]=h.slot[id]||{}; inc(h.slot[id],s);
       const g=MID[id]?.gender;
       if(d===0&&(s===1||s===2)&&g==='F') inc(h.monF,id);
       if(d===6&&s<=3) inc(h.sunS,id);
       if(d===1&&(s===6||s===7)&&g==='M') inc(h.tueP,id);
-    }));
+    })));
     x.kitchen.forEach(row=>row.forEach(ids=>ids.forEach(id=>inc(h.kit,id))));
     x.meals.forEach((row,d)=>row.forEach((gs,m)=>gs.forEach(g=>{inc(h.mealTot,g); if(isSpecialMeal(d,m)) inc(h.mealSp,g);})));
   }
@@ -450,7 +478,7 @@ const hasMeal=(P,d,g)=>d>=0&&d<5&&P.meals[d].some(gs=>gs.includes(g));
 const runLen=(set,d)=>{let a=d,b=d;while(set.has(a-1))a--;while(set.has(b+1))b++;return b-a+1;};
 const kitDays=(P,id)=>{const s=new Set();P.kitchen.forEach((row,d)=>row.forEach(ids=>{if(ids.includes(id))s.add(d);}));return s;};
 const inKitchen=(P,id)=>P.kitchen.some(row=>row.some(ids=>ids.includes(id)));
-const inHosts=(P,id)=>P.hosts.some(row=>row.includes(id));
+const inHosts=(P,id)=>P.hosts.some(row=>row.includes(id))||!!(P.hosts2&&P.hosts2.some(row=>row.includes(id)));
 const pairIn=(wk,g,h)=>wk.meals.some(row=>row.some(gs=>gs.includes(g)&&gs.includes(h)));
 const pairStr=(g,h)=>[g,h].sort().join('');
 
@@ -509,6 +537,7 @@ function hostIssues(c,P,d,s,id){
   if(hasMeal(P,d,m.group)) out.push(HARD('當天組別有飯食服事'));
   if(inKitchen(P,id)) out.push(HARD('本週已幫廚（綠色）'));
   if(inHosts(P,id)) out.push(HARD('本週已排招待'));
+  for(const o of hostIds(P,d,s)) if(o!==id&&MID[o]&&MID[o].group===m.group) out.push(HARD(`與同時段的${MID[o].name}同組`));
   const last=c.h.lastHost[id]; const date=addDays(w.start,d);
   if(last){
     const gap=dayDiff(date,last.date);
@@ -526,7 +555,7 @@ function hostIssues(c,P,d,s,id){
     if(rd===4&&w.cfg.flags.prophesy&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
     if(n===1&&(P.meals[d-1]?.[0]?.includes(m.group)||P.meals[d+1]?.[0]?.includes(m.group))) out.push(SOFT('#1：前後一天有早餐服事，會連兩天不在晨興'));
     if(n===4&&(P.meals[d-1]?.[1]?.includes(m.group)||P.meals[d+1]?.[1]?.includes(m.group)||P.kitchen[d-1]?.[0]?.includes(id)||P.kitchen[d+1]?.[0]?.includes(id))) out.push(SOFT('#4：前後一天有午餐服事，會連兩天不在午休'));
-    if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){if(ss===s)continue;const o=MID[P.hosts[6][ss]];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}
+    if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){for(const oid of hostIds(P,6,ss)){if(oid===id)continue;const o=MID[oid];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}}
   }else{
     if(m.far&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||rd===5||rd===6)) out.push(HARD('開展地遠不排此時段'));
     if(m.married&&n===8&&(rd===4||rd===5||rd===6)) out.push(HARD('已婚弟兄不排#8'));
@@ -619,30 +648,35 @@ function hostScore(c,d,s,id,iss){
 }
 function autoHosts(w){
   const c=ctx(w);const slots=[];
-  for(let d=0;d<7;d++)for(let s=0;s<8;s++) if(hostActive(w,d,s)&&!isLocked(w,'h',d,s)) slots.push({d,s});
-  let best=null,bestSc=Infinity;const t0=Date.now();
+  const cap=hostCap(w);
+  for(let d=0;d<7;d++)for(let s=0;s<8;s++) if(hostActive(w,d,s)&&!isLocked(w,'h',d,s)) for(let k=0;k<cap;k++) slots.push({d,s,k});
+  let best=null,best2=null,bestSc=Infinity;const t0=Date.now();
   for(let it=0;it<60&&Date.now()-t0<3000;it++){
-    const hosts=w.hosts.map((row,d)=>row.map((id,s)=>isLocked(w,'h',d,s)&&hostActive(w,d,s)?id:null));
-    const P={meals:w.meals,kitchen:w.kitchen,hosts};let total=0;
-    const order=shuffle(slots.slice()).sort((a,b)=>(b.d>=5)-(a.d>=5));
-    for(const {d,s} of order){
+    const keep=(id,d,s)=>isLocked(w,'h',d,s)&&hostActive(w,d,s)?id:null;
+    const hosts=w.hosts.map((row,d)=>row.map((id,s)=>keep(id,d,s)));
+    const hosts2=H2(w).map((row,d)=>row.map((id,s)=>cap>1?keep(id,d,s):null));
+    const P={meals:w.meals,kitchen:w.kitchen,hosts,hosts2};let total=0;
+    const order=shuffle(slots.slice()).sort((a,b)=>(b.d>=5)-(a.d>=5)||a.k-b.k);
+    for(const {d,s,k} of order){
+      const arr=k?hosts2:hosts;
       let bid=null,bs=Infinity;const want=w.cfg.hostGender[d][s];
       for(const m of S.members){
         if(m.gender!==want)continue;
         const iss=hostIssues(c,P,d,s,m.id); if(iss.length)continue;
         const sc=hostScore(c,d,s,m.id,iss); if(sc<bs){bs=sc;bid=m.id;}
       }
-      if(bid){hosts[d][s]=bid;total+=bs;} else total+=5000;
+      if(bid){arr[d][s]=bid;total+=bs;} else total+=5000;
     }
-    if(total<bestSc){bestSc=total;best=hosts;}
+    if(total<bestSc){bestSc=total;best=hosts;best2=hosts2;}
   }
-  w.hosts=best;
-  return slots.filter(({d,s})=>!best[d][s]).sort((a,b)=>a.d-b.d||a.s-b.s).map(({d,s})=>`h-${d}-${s}`);
+  w.hosts=best;w.hosts2=best2;
+  for(let d=0;d<7;d++)for(let s=0;s<8;s++){const v=sortIds(hostIds(w,d,s));if(v.length>1){w.hosts[d][s]=v[0];w.hosts2[d][s]=v[1];}}
+  return [...new Set(slots.filter(({d,s})=>hostIds(w,d,s).length<cap).sort((a,b)=>a.d-b.d||a.s-b.s).map(({d,s})=>`h-${d}-${s}`))];
 }
 
 /* ================= 總檢查 ================= */
 function checkAll(w){
-  const c=ctx(w);const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts};
+  const c=ctx(w);const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};
   const cells={},list=[],seen=new Set();
   const add=(key,area,where,is)=>{const sig=area+where+is.msg;(cells[key]=cells[key]||[]).push(is);if(seen.has(sig))return;seen.add(sig);list.push({key,area,where,...is});};
   // 飯食
@@ -677,24 +711,25 @@ function checkAll(w){
   }
   // 招待
   for(let d=0;d<7;d++)for(let s=0;s<8;s++){
-    const key=`h-${d}-${s}`,id=w.hosts[d][s],act=hostActive(w,d,s),where=`週${DAYS[d]} #${s+1}招待`;
-    if(!act&&id) add(key,'招待',where,HARD('此時段沒有招待'));
-    if(act&&!id) add(key,'招待',where,HARD('尚未排人'));
-    if(id){
-      const Q={...P,hosts:P.hosts.map((r,dd)=>r.map((x,ss)=>dd===d&&ss===s?null:x))};
+    const key=`h-${d}-${s}`,ids=hostIds(P,d,s),act=hostActive(w,d,s),where=`週${DAYS[d]} #${s+1}招待`,cap=hostCap(w);
+    if(!act&&ids.length) add(key,'招待',where,HARD('此時段沒有招待'));
+    if(act&&ids.length<cap) add(key,'招待',where,HARD(cap>1?'尚未排滿（2位）':'尚未排人'));
+    if(act&&ids.length>cap) add(key,'招待',where,HARD('本週招待每班只排1位'));
+    ids.forEach(id=>{
+      const Q=withoutHost(P,d,s,ids.filter(x=>x!==id));
       hostIssues(c,Q,d,s,id).forEach(is=>add(key,'招待',`${where} ${MID[id]?.name||'?'}`,is));
-    }
+    });
   }
   const ap=w.approved||{};
   list.forEach(x=>{const a=x.key&&ap[x.key];if(a&&a.v===cellVal(w,x.key)&&a.msgs.includes(x.msg))x.ok=true;});
   return {cells,list,cnt,sp,c};
 }
-function cellVal(w,key){const [t,d,i]=key.split('-');return JSON.stringify(w[{m:'meals',k:'kitchen',h:'hosts'}[t]][d][i]);}
+function cellVal(w,key){const [t,d,i]=key.split('-');if(t==='h')return JSON.stringify(hostIds(w,+d,+i));return JSON.stringify(w[{m:'meals',k:'kitchen'}[t]][d][i]);}
 function violKeys(w,type){const r=checkAll(w);return [...new Set(r.list.filter(x=>x.key&&x.key.startsWith(type+'-')&&!x.ok&&!isLocked(w,...x.key.split('-').map((v,j)=>j?+v:v))).map(x=>x.key))];}
 
 /* ================= 畫表 ================= */
 function changed(w,key){
-  if(!w.published)return false;const [t,d,i]=key.split('-');const f={m:'meals',k:'kitchen',h:'hosts'}[t];
+  if(!w.published)return false;const [t,d,i]=key.split('-');if(t==='h')return JSON.stringify(hostIds(w,+d,+i))!==JSON.stringify(hostIds(w.published,+d,+i));const f={m:'meals',k:'kitchen'}[t];
   return JSON.stringify(w[f][d][i])!==JSON.stringify(w.published[f][d][i]);
 }
 function opts(w,inter,r){
@@ -724,7 +759,7 @@ function mealTable(w,o,r){
   return h+`</table><div class="foot">${esc(S.settings.mealFoot||'')}</div>`;
 }
 function rosterTable(w,inter){
-  const G=groups();const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts};
+  const G=groups();const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};
   const col=G.map(g=>({M:S.members.filter(m=>m.group===g&&m.gender==='M'),F:S.members.filter(m=>m.group===g&&m.gender==='F')}));
   const maxM=Math.max(0,...col.map(x=>x.M.length)),maxF=Math.max(0,...col.map(x=>x.F.length));
   const cell=(m,mark)=>{if(!m)return '<td></td>';const cls=[];
@@ -760,14 +795,15 @@ function hostTable(w,o){
     h+=`<tr><th class="lbl">${HOST_TIMES[s]}<br>#${s+1}</th>`;
     for(let d=0;d<7;d++){
       if(skip.has(d+'-'+s))continue;
-      const key=`h-${d}-${s}`,id=w.hosts[d][s];
-      if(!hostActive(w,d,s)&&!id){let n=1;while(s+n<8&&!hostActive(w,d,s+n)&&!w.hosts[d][s+n]){skip.add(d+'-'+(s+n));n++;}h+=`<td class="x" rowspan="${n}"></td>`;continue;}
+      const key=`h-${d}-${s}`,ids=hostIds(w,d,s),id=ids[0];
+      if(!hostActive(w,d,s)&&!id){let n=1;while(s+n<8&&!hostActive(w,d,s+n)&&!hostIds(w,d,s+n).length){skip.add(d+'-'+(s+n));n++;}h+=`<td class="x" rowspan="${n}"></td>`;continue;}
       const g=w.cfg.hostGender[d][s],cls=[];
       if(d===0&&s<=3&&g==='F')cls.push('orange'); if(d>=5)cls.push('blue');
-      const tag=hostTag(d,s,g),tm=(w.cellTime||{})[key]||w.cfg.hostTime[d][s],m=MID[id];
-      h+=o.td(key,cls.join(' '))+o.lock(key)+(id
-        ?`<div class="hline">${tm?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}${tag?`<span class="tag">${tag}</span>`:''}</span></div>`
-        :(o.i?`<span class="ph">${tm?esc(tm)+' ':''}${genderTxt(g)}</span>`:(tm?`<span class="tm">${esc(tm)}</span>`:'')))+'</td>';
+      const tm=(w.cellTime||{})[key]||w.cfg.hostTime[d][s],cap=hostCap(w);
+      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
+      h+=o.td(key,cls.join(' '))+o.lock(key)+(tm&&cap>1&&id?`<div class="hline" style="justify-content:center"><span class="tm">${esc(tm)}</span></div>`:'')+(id
+        ?ids.map(line).join('')+(o.i&&ids.length<cap?`<span class="ph">需${genderTxt(g)}${cap-ids.length}位</span>`:'')
+        :(o.i?`<span class="ph">${tm?esc(tm)+' ':''}${genderTxt(g)}${cap>1?'2位':''}</span>`:(tm?`<span class="tm">${esc(tm)}</span>`:'')))+'</td>';
     }
     h+='</tr>';
   }
@@ -822,7 +858,8 @@ function cfgHTML(w){
   h+='</table></div></div><b>招待時段</b>（勾選＝有此班；可改性別與特殊時間）<table class="cfg"><tr><th></th>'+[0,1,2,3,4,5,6].map(d=>`<th>週${DAYS[d]}</th>`).join('')+'</tr>';
   for(let s=0;s<8;s++){h+=`<tr><th>#${s+1} ${HOST_TIMES[s]}</th>`;for(let d=0;d<7;d++)h+=`<td><input type="checkbox" data-cfg="hostOn.${d}.${s}" ${cfg.hostOn[d][s]?'checked':''}>${sel(`hostGender.${d}.${s}`,cfg.hostGender[d][s],[['F','姊'],['M','兄']])}<br><input type="text" style="width:70px" placeholder="特殊時間" data-cfg="hostTime.${d}.${s}" value="${esc(cfg.hostTime[d][s])}"></td>`;h+='</tr>';}
   h+=`</table><b>特殊時程</b><div style="margin:6px 0"><label><input type="checkbox" data-cfg="flags.outreach" ${cfg.flags.outreach?'checked':''}> 加強開展週（週四招待比照週三規則；週四無晚餐飯食、無下午幫廚）</label><br>
-  <label><input type="checkbox" data-cfg="flags.prophesy" ${cfg.flags.prophesy?'checked':''}> 申言訓練週（週五姊妹#4#5避開三開、士林北投）</label></div>
+  <label><input type="checkbox" data-cfg="flags.prophesy" ${cfg.flags.prophesy?'checked':''}> 申言訓練週（週五姊妹#4#5避開三開、士林北投）</label><br>
+  <label><input type="checkbox" data-cfg="flags.host2" ${cfg.flags.host2?'checked':''}> 招待每班 2 位（學期初用；兩位同性別、不同組，下一週會沿用，不需要時取消勾選）</label></div>
   <div style="font-size:12px;color:#777">探親假、家開日、呼召聚會、福音聚會、畢業聚會、長時間禱告、教師家交通：請直接在上面關掉或改時段，再手動指定人選。</div>`;
   return h;
 }
@@ -836,6 +873,35 @@ function renderWeek(){
   const r=checkAll(w);
   $('#sheet').innerHTML=sheetHTML(w,true,r);
   renderChecks(r);
+}
+function showPrev(){
+  const w=cur(),p=weekAt(w.start,-7);
+  if(!p){note(`找不到上週（${ymd(addDays(w.start,-7))} 開始）的排表。`);return;}
+  $('#prevTitle').textContent=`上週輪值表　${ymd(p.start)}～${ymd(addDays(p.start,6))}（只能看，不能改）`;
+  $('#prevSheet').innerHTML=sheetHTML(p,false,null);
+  $('#prevModal').classList.remove('hidden');
+}
+function dutiesOf(w,m){
+  const out=[],T=(w.cellTime||{});
+  w.meals.forEach((row,d)=>row.forEach((gs,i)=>{if(gs.includes(m.group)){const nt=(w.cfg.mealNote&&w.cfg.mealNote[d]&&w.cfg.mealNote[d][i])||'';out.push({d,o:i,k:'飯食',t:`${MEALS[i]}（${m.group}組${gs.length>1?'，與'+gs.filter(g=>g!==m.group).join('、')+'組':''}）${nt?'　'+nt:''}`});}}));
+  w.kitchen.forEach((row,d)=>row.forEach((ids,t)=>{if(ids.includes(m.id)){const o=ids.filter(x=>x!==m.id).map(x=>MID[x]?.name).filter(Boolean);out.push({d,o:3+t,k:'幫廚',t:`${T[`k-${d}-${t}`]||KT[t]}${o.length?'（與'+o.join('、')+'）':''}`});}}));
+  for(let d=0;d<7;d++)for(let s=0;s<8;s++){const ids=hostIds(w,d,s);if(ids.includes(m.id)){const o=ids.filter(x=>x!==m.id).map(x=>MID[x]?.name).filter(Boolean);out.push({d,o:5+s,k:'招待',t:`#${s+1}　${T[`h-${d}-${s}`]||w.cfg.hostTime[d][s]||HOST_TIMES[s]}${o.length?'（與'+o.join('、')+'）':''}`});}}
+  return out.sort((a,b)=>a.d-b.d||a.o-b.o);
+}
+function renderLookup(){
+  const sel=$('#lkWeek');const keep=sel.value||S.current;
+  sel.innerHTML=S.weeks.map(w=>`<option value="${w.start}" ${w.start===keep?'selected':''}>${ymd(w.start)} ～ ${md(addDays(w.start,6))}</option>`).join('');
+  if(!S.weeks.some(w=>w.start===keep)&&S.weeks.length)sel.value=cur().start;
+  const w=S.weeks.find(x=>x.start===sel.value)||cur();
+  const q=($('#lkName').value||'').replace(/\s/g,'');
+  if(!q){$('#lkOut').innerHTML='<div class="lkp none">輸入名字後，會列出這個人在這一週的飯食、幫廚、招待。</div>';return;}
+  const ms=S.members.filter(m=>m.name.replace(/\s/g,'').includes(q)).slice(0,20);
+  if(!ms.length){$('#lkOut').innerHTML='<div class="lkp none">名單裡找不到這個名字。</div>';return;}
+  $('#lkOut').innerHTML=ms.map(m=>{
+    const du=dutiesOf(w,m);
+    return `<div class="lkp"><h4>${esc(m.group)}組　${esc(m.name)}${m.sick?'　<span style="color:#c01818;font-size:13px">（身體不適）</span>':''}</h4>`+
+      (du.length?`<table>${du.map(x=>`<tr><td class="k">週${DAYS[x.d]}<br><span style="font-weight:400;font-size:12px">${md(addDays(w.start,x.d))}</span></td><td><b>${x.k}</b>　${esc(x.t)}</td></tr>`).join('')}</table>`:'<div class="none">這一週沒有服事。</div>')+'</div>';
+  }).join('');
 }
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+signSheetHTML(cur());}
 function renderRoster(){
@@ -879,11 +945,11 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
 }
 
 /* ================= 手動選人 ================= */
@@ -893,13 +959,13 @@ function openPicker(key,banner,done){
   let cap=1;
   if(t==='m'){cap=effMealCap(w,d,i);if(!cap&&!w.meals[d][i].length)return;cap=Math.max(cap,1);}
   if(t==='k'){if(!kitActive(w,d,i)&&!w.kitchen[d][i].length)return;cap=2;}
-  if(t==='h'){if(!hostActive(w,d,i)&&!w.hosts[d][i])return;}
-  const curv=t==='m'?w.meals[d][i]:t==='k'?w.kitchen[d][i]:(w.hosts[d][i]?[w.hosts[d][i]]:[]);
+  if(t==='h'){if(!hostActive(w,d,i)&&!hostIds(w,d,i).length)return;cap=hostCap(w);}
+  const curv=t==='m'?w.meals[d][i]:t==='k'?w.kitchen[d][i]:hostIds(w,d,i);
   PK={key,t,d,i,cap,sel:curv.slice(),banner,done,time:(w.cellTime||{})[key]||''};
   $('#modal').classList.remove('hidden');renderPicker();
 }
 function candidatesFor(w,c,t,d,i,sel){
-  const base={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts};let cands=[],title='';
+  const base={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};let cands=[],title='';
   if(t==='m'){
     title=`週${DAYS[d]} ${MEALS[i]}・飯食`;
     cands=c.groups.map(g=>{const P={...base,meals:base.meals.map((r,dd)=>r.map((x,mm)=>dd===d&&mm===i?sel.filter(y=>y!==g):x))};
@@ -910,7 +976,7 @@ function candidatesFor(w,c,t,d,i,sel){
       return {v:m.id,label:`${m.group} ${m.name}`,iss:kitIssues(c,P,d,i,m.id),info:`幫廚累計${c.h.kit[m.id]||0}次`,score:c.h.kit[m.id]||0};});
   }else{
     const want=w.cfg.hostGender[d][i];title=`週${DAYS[d]} #${i+1}（${w.cfg.hostTime[d][i]||HOST_TIMES[i]}）・招待（${genderTxt(want)}）`;
-    cands=S.members.filter(m=>m.gender===want||sel.includes(m.id)).map(m=>{const P={...base,hosts:base.hosts.map((r,dd)=>r.map((x,ss)=>dd===d&&ss===i?null:x))};const l=c.h.lastHost[m.id];
+    cands=S.members.filter(m=>m.gender===want||sel.includes(m.id)).map(m=>{const P=withoutHost(base,d,i,sel.filter(y=>y!==m.id));const l=c.h.lastHost[m.id];
       return {v:m.id,label:`${m.group} ${m.name}`,iss:hostIssues(c,P,d,i,m.id),info:`招待累計${c.h.host[m.id]||0}次${l?`・上次 ${md(l.date)} #${l.s+1}`:''}`,score:c.h.host[m.id]||0};});
   }
   cands.sort((a,b)=>(sel.includes(b.v)-sel.includes(a.v))||a.iss.length-b.iss.length||a.score-b.score);
@@ -939,8 +1005,8 @@ function confirmBox(html,buttons){
 }
 const keyParts=key=>{const [t,d,i]=key.split('-');return [t,+d,+i];};
 function cellLabel(w,key){const [t,d,i]=keyParts(key);return t==='m'?`週${DAYS[d]}${MEALS[i]}飯食`:t==='k'?`週${DAYS[d]} ${KT[i]}幫廚`:`週${DAYS[d]} #${i+1}（${w.cfg.hostTime[d][i]||HOST_TIMES[i]}）招待`;}
-function getCell(w,key){const [t,d,i]=keyParts(key);return t==='m'?w.meals[d][i].slice():t==='k'?w.kitchen[d][i].slice():(w.hosts[d][i]?[w.hosts[d][i]]:[]);}
-function setCell(w,key,sel){const [t,d,i]=keyParts(key);if(t==='m')w.meals[d][i]=sel.slice().sort();else if(t==='k')w.kitchen[d][i]=sortIds(sel.slice());else w.hosts[d][i]=sel[0]||null;}
+function getCell(w,key){const [t,d,i]=keyParts(key);return t==='m'?w.meals[d][i].slice():t==='k'?w.kitchen[d][i].slice():hostIds(w,d,i);}
+function setCell(w,key,sel){const [t,d,i]=keyParts(key);if(t==='m')w.meals[d][i]=sel.slice().sort();else if(t==='k')w.kitchen[d][i]=sortIds(sel.slice());else{const v=sortIds(sel.slice());w.hosts[d][i]=v[0]||null;H2(w)[d][i]=v[1]||null;}}
 const valLabel=(t,v)=>t==='m'?v+'組':(MID[v]?`${MID[v].group} ${MID[v].name}`:'?');
 function cellIssues(w,key){return [...new Set((checkAll(w).cells[key]||[]).map(x=>x.msg))];}
 function approveCell(w,key){
@@ -969,7 +1035,7 @@ async function askAll(keys,label,meals){
     const key=keys[n],[t,d,i]=keyParts(key);
     let sel=getCell(w,key);const orig=meals?[]:sel.slice();
     if(!meals){ // 找違規最少的人補滿
-      const cap=t==='k'?2:1;const c=ctx(w);
+      const cap=t==='k'?2:t==='h'?hostCap(w):1;const c=ctx(w);
       while(sel.length<cap){const {cands}=candidatesFor(w,c,t,d,i,sel);const pick=cands.find(x=>!sel.includes(x.v));if(!pick)break;sel.push(pick.v);setCell(w,key,sel);}
       setCell(w,key,sel);
     }
@@ -1004,7 +1070,7 @@ function busy(fn){document.body.style.cursor='wait';setTimeout(()=>{try{fn();}fi
 function clearUnlocked(w,types){
   if(types.includes('m'))w.meals=w.meals.map((r,d)=>r.map((x,m)=>isLocked(w,'m',d,m)?x:[]));
   if(types.includes('k'))w.kitchen=w.kitchen.map((r,d)=>r.map((x,t)=>isLocked(w,'k',d,t)?x:[]));
-  if(types.includes('h'))w.hosts=w.hosts.map((r,d)=>r.map((x,s)=>isLocked(w,'h',d,s)?x:null));
+  if(types.includes('h')){w.hosts=w.hosts.map((r,d)=>r.map((x,s)=>isLocked(w,'h',d,s)?x:null));w.hosts2=H2(w).map((r,d)=>r.map((x,s)=>isLocked(w,'h',d,s)?x:null));}
 }
 function act(a,el){
   const w=cur();
@@ -1018,7 +1084,7 @@ function act(a,el){
    case 'pkStop':askStop=true;closePicker();break;
    case 'clear':ask('清除所有沒有鎖定的格子？').then(y=>{if(!y)return;clearUnlocked(w,['m','k','h']);save();renderWeek();});break;
    case 'unlock':w.locks={};save();renderWeek();break;
-   case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts});save();renderWeek();break;
+   case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)});save();renderWeek();break;
    case 'unpublish':w.published=null;save();renderWeek();break;
    case 'goto':openPicker(el.dataset.k);break;
    case 'cand':{const v=el.dataset.v,s=PK.sel;if(s.includes(v))PK.sel=s.filter(x=>x!==v);else if(PK.cap===1)PK.sel=[v];else if(s.length<PK.cap)s.push(v);else{s.pop();s.push(v);}renderPicker();break;}
@@ -1029,17 +1095,22 @@ function act(a,el){
    case 'addMember':S.members.push({id:'m'+Date.now(),name:'新學員',group:'A',gender:'F',leader:false,floor:0,term:'',married:false,field:'',far:false,tpe:false,team:'',hall:'',sick:false,note:''});reindex();save();renderRoster();break;
    case 'delMember':{const m=MID[el.dataset.mid];if(m)ask(`確定刪除 ${m.name}？過去排表中的這個人會顯示為「(已刪除)」。`).then(y=>{if(!y)return;S.members=S.members.filter(x=>x!==m);reindex();save();renderRoster();});break;}
    case 'export':saveFile(`排表備份_${addDays(cur().start,0)}.json`,JSON.stringify(S,null,1),'application/json');break;
+   case 'prevWeek':showPrev();break;
+   case 'prevClose':$('#prevModal').classList.add('hidden');break;
    case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc());win.document.close();}else{try{window.print();}catch(e){}}break;}
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
    case 'import':$('#importFile').click();break;
    case 'reset':ask('重設會清掉所有排表和名單修改，回到初始資料。確定？（建議先匯出備份）').then(y=>{if(!y)return;S=seed();migrate();save();renderAll();renderSettings();});break;
   }
 }
+document.addEventListener('input',e=>{if(e.target.id==='lkName')renderLookup();});
+document.addEventListener('change',e=>{if(e.target.id==='lkWeek')renderLookup();});
 document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');if(tb){switchTab(tb.dataset.tab);return;}
   const a=e.target.closest('[data-act]');if(a){e.preventDefault();act(a.dataset.act,a);return;}
   const c=e.target.closest('#sheet td.c[data-k]');if(c){openPicker(c.dataset.k);return;}
   if(e.target.id==='modal')closePicker();
+  if(e.target.id==='prevModal')$('#prevModal').classList.add('hidden');
 });
 document.addEventListener('change',e=>{
   const el=e.target;
