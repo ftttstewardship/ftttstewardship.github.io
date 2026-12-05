@@ -307,7 +307,7 @@ table.sg .stm{font-size:11px;color:#333}
     <span style="color:#777;font-size:12px">每個名字旁的選單可以直接改組別。點組名旁的「特殊」可以設定／取消特殊組別。</span>
   </div>
   <div id="grpWarn"></div>
-  <details class="card" id="roleCard"><summary>各組職務一覽（輔訓組：飯食組長、飯食點名｜生活組：手機點名、上課點名、收作業、成績登記）</summary><div id="roleSum"></div></details>
+  <details class="card" id="roleCard"><summary>各組職務一覽（輔訓組：飯食組長、飯食小幫手、飯食點名｜生活組：手機點名、上課點名、收作業、成績登記）</summary><div id="roleSum"></div></details>
   <div class="gwrap" id="grpBody"></div>
 </section>
 <section class="tab noprint" id="tab-hist">
@@ -335,7 +335,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
     <button class="b primary" data-act="xlImport">📄 匯入名單檔（可多選）</button>
     <button class="b" data-act="xlTemplate">下載 Excel 範本</button>
-    <span style="color:#777">可一次選多個檔，一個檔有好幾個分頁也可以（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別名單…），每個分頁會自己辨認內容。飯食分組名字前加 ※（弟兄組長）●（姊妹組長）會自動設成組長。藍底＝樓長（實習／正式）。改完自動儲存。</span>
+    <span style="color:#777">可一次選多個檔，一個檔有好幾個分頁也可以（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別名單…），每個分頁會自己辨認內容。飯食分組：弟兄第一行標 ※＝飯食組長、姊妹第一行標 ◎＝飯食小幫手（名字前加 ※／◎ 也可以），會自動設好。藍底＝樓長（實習／正式）。改完自動儲存。</span>
   </div>
   <div id="rosterBody"></div>
 </section>
@@ -404,7 +404,7 @@ function blankWeek(start,cfg){
 function seed(){
   const members=[];let n=0;
   for(const g of Object.keys(SEED_ROSTER)) for(const gender of ['M','F']) SEED_ROSTER[g][gender].forEach(raw=>{
-    const leader=raw[0]==='※'||raw[0]==='●';
+    const leader=raw[0]==='※'||raw[0]==='●'||raw[0]==='◎';
     members.push({id:'m'+(++n),name:leader?raw.slice(1):raw,group:g,gender,leader,floor:0,term:'',married:false,field:'',far:false,tpe:false,team:'',hall:'',sick:false,note:''});
   });
   const byName=nm=>nm?(members.find(m=>m.name===nm)||{}).id||null:null;
@@ -943,7 +943,8 @@ function mealTable(w,o,r){
 }
 function rosterTable(w,inter){
   const G=groups();const P={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};
-  const col=G.map(g=>({M:S.members.filter(m=>m.group===g&&m.gender==='M'),F:S.members.filter(m=>m.group===g&&m.gender==='F')}));
+  const ldFirst=a=>a.slice().sort((x,y)=>(y.leader?1:0)-(x.leader?1:0));
+  const col=G.map(g=>({M:ldFirst(S.members.filter(m=>m.group===g&&m.gender==='M')),F:ldFirst(S.members.filter(m=>m.group===g&&m.gender==='F'))}));
   const maxM=Math.max(0,...col.map(x=>x.M.length)),maxF=Math.max(0,...col.map(x=>x.F.length));
   const cell=(m,mark)=>{if(!m)return '<td></td>';const cls=[];
     const ab=absOf(w,m.id);
@@ -951,7 +952,7 @@ function rosterTable(w,inter){
     return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記生病／請假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
   let h=`<table class="t roster"><tr>${G.map(g=>`<th>${g}組</th>`).join('')}</tr>`;
   for(let i=0;i<maxM;i++) h+='<tr>'+col.map(x=>cell(x.M[i],'※')).join('')+'</tr>';
-  for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'●')).join('')+'</tr>';
+  for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'◎')).join('')+'</tr>';
   if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>m.floor==1||m.floor==2).length;const ab=all.filter(m=>absOf(w,m.id)||m.sick).length;
       return `<td>共${all.length}・樓長${fl}<br><b style="color:${ab?'#c01818':'#1d6b33'}">缺${ab}</b>・可${all.length-fl-ab}</td>`;}).join('')+'</tr></table>';}
   else h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
@@ -1119,9 +1120,9 @@ function renderGroups(){
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'●'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
-  const sorted=S.members.slice().sort((a,b)=>(isFL(b)-isFL(a))||(b.leader-a.leader)||a.name.localeCompare(b.name,'zh-Hant'));
+  const sorted=S.members.slice().sort((a,b)=>(b.leader-a.leader)||(isFL(b)-isFL(a))||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
   const un=sorted.filter(m=>!G.includes(m.group));
   const wr=S.members.filter(m=>wrongPool(G,m)).length;
@@ -1161,8 +1162,8 @@ function renderGW(){
 }
 /* ---- 三個階段與各組職務 ---- */
 const GK=['ldM','ldF','meal'],LK=['phone','cls','hw','grade'],RK=[...GK,...LK];
-const RL={ldM:'飯食組長（弟兄）',ldF:'飯食組長（姊妹）',meal:'飯食點名者',phone:'手機點名者',cls:'上課點名者',hw:'收作業者',grade:'成績登記者'};
-const RS={ldM:'組長',ldF:'組長',meal:'飯點',phone:'手機',cls:'上課',hw:'作業',grade:'成績'};
+const RL={ldM:'飯食組長（弟兄）',ldF:'飯食小幫手（姊妹）',meal:'飯食點名者',phone:'手機點名者',cls:'上課點名者',hw:'收作業者',grade:'成績登記者'};
+const RS={ldM:'組長',ldF:'小幫手',meal:'飯點',phone:'手機',cls:'上課',hw:'作業',grade:'成績'};
 const RA=['phone','cls','hw'],RB=['ldM','ldF','meal']; // A 類盡量不要兼 B 類
 const STN=['一','二','三'];
 const CNN=n=>'〇一二三四五六七八九十'[n]||String(n);
@@ -1183,7 +1184,7 @@ function pruneRoles(){let ch=false;const r=curRoles();for(const g in r){const ok
 function roleBlock(g){
   const r=curRoles()[g]||{};const ms=S.members.filter(m=>m.group===g).sort((a,b)=>(a.gender===b.gender?0:a.gender==='M'?-1:1)||a.name.localeCompare(b.name,'zh-Hant'));
   const sel=k=>{const pool=k==='ldM'?ms.filter(m=>m.gender==='M'):k==='ldF'?ms.filter(m=>m.gender==='F'):ms;
-    return `<div><label>${RL[k].replace('（弟兄）','※').replace('（姊妹）','●').replace('者','')}</label><select data-role="${g}|${k}"><option value="">—</option>${pool.map(m=>`<option value="${m.id}" ${r[k]===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;};
+    return `<div><label>${RL[k].replace('（弟兄）','※').replace('（姊妹）','◎').replace('者','')}</label><select data-role="${g}|${k}"><option value="">—</option>${pool.map(m=>`<option value="${m.id}" ${r[k]===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;};
   return `<div class="roles">${GK.map(sel).join('')}</div>`;
 }
 function renderStageBar(){
@@ -1684,7 +1685,7 @@ function parseTables(rows,fname,out){
     const get=k=>map[k]===undefined?'':String(r[map[k]]||'').trim();
     let name=get('name');if(!nk(name))continue;
     const ctx=map._title+' '+fname,p={name};
-    if(/^[※●]/.test(name)){p.name=name.slice(1).trim();p.leader=true;}
+    if(/^[※●◎]/.test(name)){p.name=name.slice(1).trim();p.leader=true;}
     const kind=/台北|臺北|新北|雙北/.test(ctx)?'tpe':(/鄰近|開展/.test(ctx)?'field':(/期別|一期|二期/.test(ctx)&&map.gender===undefined?'term':'roster'));
     p.kind=kind;kinds.add(kind);
     if(map.gender!==undefined)p.gender=genOf(get('gender'));
@@ -1800,7 +1801,7 @@ async function xlImport(files){
   const nRoles=people.reduce((a,p)=>a+p.roles.length,0);
   let html=`<div style="font-size:14px">${fileRes.join('<br>')}</div><hr style="border:none;border-top:1px solid #eee">
     新加入 <b>${add.length}</b> 位、更新資料 <b>${upd.length}</b> 位${gone.length?`、目前名單有 <b>${gone.length}</b> 位不在分組表裡`:''}。
-    ${SG.map(k=>`<br>${k?`第${STN[k-1]}階段飯食分組`:'飯食分組'}：${GLs(k).map(g=>`${g}組${inS(k).filter(p=>p.gs[k]===g).length}人`).join('、')}${inS(k).some(p=>p.ls&&p.ls[k])?`；組長 ${inS(k).filter(p=>p.ls&&p.ls[k]).length} 位`:''}`).join('')}
+    ${SG.map(k=>`<br>${k?`第${STN[k-1]}階段飯食分組`:'飯食分組'}：${GLs(k).map(g=>`${g}組${inS(k).filter(p=>p.gs[k]===g).length}人`).join('、')}${inS(k).some(p=>p.ls&&p.ls[k])?`；組長／小幫手 ${inS(k).filter(p=>p.ls&&p.ls[k]).length} 位`:''}`).join('')}
     ${L.length?`<br>生活組：${L.map(n=>`第${CNN(n)}組 ${people.filter(p=>+p.life===n).length}人`).join('、')}${nRoles?`；職務 ${nRoles} 個（手機點名、上課點名、收作業、成績登記）`:''}`:''}
     ${miss.length?`<div style="color:#c01818;font-size:13px;margin-top:6px">名單裡找不到，先略過：${miss.map(p=>esc(p.name)).join('、')}${hasLife?'':'<br>（請一起選分組表，或先匯入分組表）'}</div>`:''}
     ${info.skipped.length?`<div style="color:#777;font-size:13px;margin-top:4px">沒有學號、沒匯入：${info.skipped.map(esc).join('、')}</div>`:''}
@@ -1843,11 +1844,11 @@ function xlTemplate(){
 }
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
-  const rows=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1));
+  const rows=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1)||((b.leader?1:0)-(a.leader?1:0)));
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
-  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長<br>※●</th><th>樓長</th><th>期別</th><th>已婚</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
+  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>小幫手※◎</th><th>樓長</th><th>期別</th><th>已婚</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
   for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習'],[2,'正式'],[3,'退休']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${cb(m,'married')}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',56)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   $('#rosterBody').innerHTML=html+'</table>';
 }
@@ -1895,7 +1896,7 @@ function renderSettings(){
   </ol>
   <h3>目前的假設（不對請告訴我）</h3>
   <ul>
-   <li>※、● 是組長記號，不是樓長，所以樓長要另外在名單中勾選。</li>
+   <li>※＝飯食組長（弟兄）、◎＝飯食小幫手（姊妹），會排在該組弟兄／姊妹的第一行；不是樓長，樓長要另外在名單中勾選。</li>
    <li>#1「連兩天不在晨興」：前一天或後一天，組別有早餐服事。#4「連兩天不在午休」：前一天或後一天，組別有午餐服事或 1030 幫廚。</li>
    <li>「不連兩週」以前一週為準，算硬性條件；跟兩週前一樣的，算「例外需交通」。</li>
    <li>招待時段的性別預設照 12/7 那週的表：#1～#4 姊妹、#6～#8 弟兄；#5 是週一、二、五弟兄，週三、四姊妹。可以在「本週設定」改。</li>
