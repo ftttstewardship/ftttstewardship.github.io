@@ -953,7 +953,7 @@ function mealTable(w,o,r){
     h+=`<tr><th class="lbl">${MEALS[m]}</th>`;
     for(let d=0;d<ND;d++){
       const key=`m-${d}-${m}`,gs=w.meals[d][m],cap=effMealCap(w,d,m),note=(w.cellTime||{})[key]||w.cfg.mealNote[d][m];
-      if(nameCell(w,d,m)){const ns=nameIds(w,d,m).map(id=>MID[id]?rMark(id)+esc(fmtName(MID[id].name)):'(已刪除)');h+=o.td(key)+o.lock(key)+`<div class="nms">${ns.join('　')||(o.i?'<span class="ph">點選寫名字</span>':'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;continue;}
+      if(nameCell(w,d,m)){const ms=nameIds(w,d,m).map(id=>MID[id]).filter(Boolean).sort(gOrd),gone=nameIds(w,d,m).filter(id=>!MID[id]).length;const nm=x=>rMark(x.id)+esc(fmtName(x.name));const nb=ms.filter(x=>x.gender==='M').map(nm),ng=ms.filter(x=>x.gender!=='M').map(nm);if(gone)ng.push('(已刪除)');const ns=nb.length&&ng.length?[nb.join('　')+'<br>'+ng.join('　')]:[...nb,...ng];h+=o.td(key)+o.lock(key)+`<div class="nms">${ns.join('　')||(o.i?'<span class="ph">點選寫名字</span>':'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;continue;}
       if(cap===0&&!gs.length){h+='<td class="x"></td>';continue;}
       const badG=new Set((r&&r.list||[]).filter(x=>x.key===key).map(x=>(x.where.match(/ ([A-Z])組$/)||[])[1]).filter(Boolean));
       h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>{const n=o.i?absIn(w,g,d,m).length:0;return `<span class="${badG.has(g)?'bad':''}">${g}${n?`<i class="ab">缺${n}</i>`:''}</span>`;}).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
@@ -2063,7 +2063,7 @@ function approveCell(w,key,lock=true){
 }
 async function pickerOk(lock){
   const w=cur(),{key,t,sel}=PK;const tm=($('#pkTime')?.value||'').trim();
-  if(t==='m'&&PK.names){const [,d,i]=keyParts(key);w.mealNames=w.mealNames||{};w.mealNames[key]=sel.slice();w.meals[d][i]=[];w.cellTime=w.cellTime||{};if(tm)w.cellTime[key]=tm;else delete w.cellTime[key];if(lock)w.locks[key]=true;save();renderWeek();closePicker();return;}
+  if(t==='m'&&PK.names){const [,d,i]=keyParts(key);w.mealNames=w.mealNames||{};w.mealNames[key]=sel.slice().sort((x,y)=>MID[x]&&MID[y]?gOrd(MID[x],MID[y]):0);w.meals[d][i]=[];w.cellTime=w.cellTime||{};if(tm)w.cellTime[key]=tm;else delete w.cellTime[key];if(lock)w.locks[key]=true;save();renderWeek();closePicker();return;}
   if(t==='m'&&w.mealNames)delete w.mealNames[key];
   const old=getCell(w,key);
   setCell(w,key,sel);
