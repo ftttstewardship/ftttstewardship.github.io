@@ -20,7 +20,8 @@ body{margin:0;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans
 header{background:#2f3a4a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;font-weight:600}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.rtabs .b.on{background:#2f3a4a;color:#fff;border-color:#2f3a4a}
-#helpBtn{margin-left:auto;background:#fff;color:#2f3a4a;border:none;border-radius:50%;width:30px;height:30px;font-weight:700;font-size:16px;cursor:pointer;flex:none}
+#undoBtn{margin-left:auto;margin-right:8px;background:#fff;color:#2f3a4a;border:none;border-radius:15px;height:30px;padding:0 12px;font-weight:700;font-size:14px;cursor:pointer;flex:none}#undoBtn:disabled{opacity:.4;cursor:default}
+#helpBtn{margin-left:8px;background:#fff;color:#2f3a4a;border:none;border-radius:50%;width:30px;height:30px;font-weight:700;font-size:16px;cursor:pointer;flex:none}
 .hbody{text-align:left;line-height:1.75;font-size:14px;color:#333;font-weight:400;max-height:60vh;overflow:auto}.hbody b{color:#2f3a4a}#cfmBody .hbody ul{padding-left:20px;margin:6px 0;color:#333}
 .brand{display:flex;flex-direction:column;gap:1px;max-width:min(560px,100%)}
 #vision{font-size:12px;color:#cfd6e0;line-height:1.4}
@@ -250,7 +251,7 @@ table.sg .stm{font-size:11px;color:#333}
 </head>
 <body>
 <header class="noprint">
-  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span><button id="helpBtn" data-act="help" title="這一頁怎麼用">？</button>
+  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span><button id="undoBtn" data-act="undo" title="恢復上一動（不小心按錯時用）" disabled>↶ 上一動</button><button id="helpBtn" data-act="help" title="這一頁怎麼用">？</button>
   <nav>
     <button data-tab="week" class="on">本週排表</button>
     <button data-tab="print">列印預覽</button>
@@ -429,7 +430,8 @@ function seed(){
 let S,MID={};
 function reindex(){MID={};S.members.forEach(m=>MID[m.id]=m);}
 function load(){try{S=JSON.parse(localStorage.getItem(LS_KEY));}catch(e){S=null;} if(!S||!S.members) S=seed();
-  migrate();}
+  migrate();undoSnap=undoState();}
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo();}});
 function migrate(){
   S.members.forEach(m=>{if(m.floor==3)m.floor=0;});
   S.members.forEach(m=>{if(m.team===undefined){m.team=m.outreach?'開展組':m.shepherd?'呼牧組':'';delete m.outreach;delete m.shepherd;}});
@@ -440,7 +442,17 @@ function pad7(w){if(!w)return;const c=w.cfg;const f=(a,mk)=>{if(a)while(a.length
   if(c){f(c.mealCap,()=>[0,0,0]);f(c.mealNote,()=>['','','']);f(c.kitOn,()=>[null,null]);f(c.kitGender,()=>['auto','auto']);}
   f(w.meals,()=>[[],[],[]]);f(w.kitchen,()=>[[],[]]);if(w.published){f(w.published.meals,()=>[[],[],[]]);f(w.published.kitchen,()=>[[],[]]);}}
 function ndOf(w){for(const d of [5,6]){for(let m=0;m<3;m++)if(effMealCap(w,d,m)||(w.meals[d]&&w.meals[d][m].length))return 7;for(let t=0;t<2;t++)if(kitActive(w,d,t)||(w.kitchen[d]&&w.kitchen[d][t].length))return 7;}return 5;}
-function save(){S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();}
+/* ---- 恢復上一動 ---- */
+const UNDO=[];let undoSnap=null,undoAt=0;
+const undoState=()=>JSON.stringify({settings:S.settings,members:S.members,weeks:S.weeks,current:S.current});
+function undoTrack(){const now=undoState();if(undoSnap!==null&&now!==undoSnap){if(Date.now()-undoAt>800||!UNDO.length){UNDO.push(undoSnap);if(UNDO.length>40)UNDO.shift();}undoAt=Date.now();}undoSnap=now;undoBtn();}
+function undoBtn(){const b=document.getElementById('undoBtn');if(b)b.disabled=!UNDO.length;}
+async function undo(){if(!UNDO.length){note('沒有可以恢復的動作了。');return;}
+  const prev=JSON.parse(UNDO.pop());S={...S,...prev};migrate();undoSnap=undoState();
+  S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();
+  renderAll();undoBtn();toast('已恢復上一動');}
+function toast(t){let d=document.getElementById('toast');if(!d){d=document.createElement('div');d.id='toast';d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2f3a4a;color:#fff;padding:8px 18px;border-radius:20px;font-size:14px;z-index:9999;transition:opacity .4s';document.body.appendChild(d);}d.textContent=t;d.style.opacity=1;clearTimeout(d._t);d._t=setTimeout(()=>d.style.opacity=0,1600);}
+function save(){undoTrack();S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();}
 
 /* ================= 雲端同步（claude.ai 網頁版） ================= */
 let DB=null,DL=null,cloudTimer=null,cloudBusy=false,lastSent={};
@@ -577,7 +589,7 @@ function fbApply(){
   S={...S,settings:core.settings,members:core.members,weeks};
   if(!S.weeks.length){S.weeks=[blankWeek(SEED_WEEK.start)];}
   S.current=S.weeks.some(w=>w.start===keep)?keep:S.weeks[S.weeks.length-1].start;
-  migrate();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
+  migrate();undoSnap=undoState();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
   if(JSON.stringify(fbDocs())!==before)renderAll();
   setSync('☁ 已和雲端同步');
 }
@@ -1130,7 +1142,8 @@ const isFL=m=>m.floor==1||m.floor==2;
 const SP_TEAMS=['書報組','園藝組','統計組','開展組','呼牧組']; // 專項組學員只放特殊組別
 const isSpM=m=>SP_TEAMS.includes(m.team);
 function poolOf(G,m){const sp=special().filter(g=>G.includes(g)),nm=G.filter(g=>!sp.includes(g));const P=isSpM(m)?sp:nm;return P.length?P:G;}
-const wrongPool=(G,m)=>G.includes(m.group)&&!poolOf(G,m).includes(m.group);
+// 只提醒「專項組學員放到一般組」；已經在特殊組別（例如 HIJK）的人一律視為正確，不會被自動分組搬走
+const wrongPool=(G,m)=>G.includes(m.group)&&isSpM(m)&&!poolOf(G,m).includes(m.group);
 function setGroups(G){S.settings.groups=[...new Set(G)].sort();}
 function setSpecial(sp){S.settings.special=[...new Set(sp)].sort().join('');}
 function grpStats(G){
@@ -1145,13 +1158,13 @@ function renderGroups(){
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="專項組學員應在特殊組別"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
   const sorted=S.members.slice().sort((a,b)=>(b.leader-a.leader)||(isFL(b)-isFL(a))||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
   const un=sorted.filter(m=>!G.includes(m.group));
   const wr=S.members.filter(m=>wrongPool(G,m)).length;
-  $('#grpWarn').innerHTML=wr?`<div style="background:#fff0f0;color:#a01010;padding:8px 12px;border-radius:8px;margin-bottom:8px">有 ${wr} 人放錯組（紅底）：專項組（書報、園藝、統計、開展、呼牧）的學員應在特殊組別 ${special().join('')}，其他人應在一般組。可按「自動平均分組」→「只分未分組／放錯組的人」修正。</div>`:'';
+  $('#grpWarn').innerHTML=wr?`<div style="background:#fff0f0;color:#a01010;padding:8px 12px;border-radius:8px;margin-bottom:8px">有 ${wr} 人放錯組（紅底）：專項組（書報、園藝、統計、開展、呼牧）的學員應在特殊組別 ${special().join('')}。可按「自動平均分組」→「只分未分組／放錯組的人」修正。</div>`:'';
   if(un.length) h+=`<div class="gcol un"><h4>未分組</h4><div class="st">${un.length} 人，請分到各組或按「自動平均分組」</div>${list(un)}</div>`;
   for(const g of G){
     const x=st[g],teams=Object.entries(x.team).map(([t,n])=>`${t.replace('組','')}${n}`).join('、');
@@ -1938,7 +1951,8 @@ function renderVision(){const e=$('#vision');if(e)e.textContent=(S.settings&&S.s
 function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 const HELP={
  week:['本週排表',`每週排飯食、幫廚、招待的地方。
-<ul><li><b>週次選單</b>：切換要看哪一週；旁邊的框可以寫本週特殊行動。</li>
+<ul><li><b>↶ 上一動</b>（右上角）：不小心按錯時，按一下就恢復上一個動作，可以連按好幾次往回退（每一頁都能用；電腦也可按 ⌘Z／Ctrl+Z）。重新整理頁面後就不能再往回退。</li>
+<li><b>週次選單</b>：切換要看哪一週；旁邊的框可以寫本週特殊行動。</li>
 <li><b>＋ 建立下一週</b>：每週一按一次。會沿用上週的時段設定，<b>實習樓長自動變正式、正式樓長自動取消</b>。</li>
 <li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
 <li><b>本週設定</b>：飯食每餐幾組（無／1組／2組）、幫廚開不開、招待哪些班、性別、特殊時間。週六、主日沒有就選「無」，表上會打 X。</li>
@@ -2130,6 +2144,7 @@ function clearUnlocked(w,types){
 function act(a,el){
   const w=cur();
   switch(a){
+   case 'undo':undo();break;
    case 'help':showHelp(document.querySelector('nav .on')?.dataset.tab||'week');break;
    case 'rosterLife':rosterLife=el.dataset.k;renderRoster();break;
    case 'newWeek':{const last=S.weeks[S.weeks.length-1];
