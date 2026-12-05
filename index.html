@@ -86,6 +86,7 @@ table.pt{border-collapse:collapse;margin:0 auto 12px;background:#fff}
 table.pt th,table.pt td{border:1px solid #333;padding:3px 6px;text-align:center;font-size:13.5px;min-width:96px}
 table.pt th.h{min-width:84px;font-weight:400}
 table.pt td.cur,table.pt th.cur{background:#fff3c4}
+table.pt select{display:block;width:96px;margin:2px auto;font-size:13px}
 table.pt input{width:96px;border:1px solid #ddd;border-radius:4px;text-align:center;font-size:13px;padding:2px}
 table.pt .dt{font-size:10.5px;color:#777;font-weight:400}
 .hs{max-width:1100px}
@@ -117,6 +118,17 @@ table.hst td.c.hi{color:#c01818} table.hst td.c.lo{color:#1747d1}
 .gm .lb{font-size:10px;color:#777}
 .gm select{font-size:12px;padding:1px;max-width:52px}
 .gm.wrong{background:#ffe3e3}
+.stgbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.stgbar button.on{background:#2f3a4a;color:#fff;border-color:#2f3a4a}
+.roles{padding:4px 8px 6px;border-bottom:1px solid #eee;font-size:12px;background:#fafbfc}
+.roles div{display:flex;align-items:center;gap:4px;margin:2px 0}
+.roles label{width:58px;color:#555;flex-shrink:0}
+.roles select{flex:1;min-width:0;font-size:12px;padding:1px}
+.rb{font-size:9.5px;border-radius:3px;padding:0 3px;margin-left:2px;background:#e7ecff;color:#2a3d8f;white-space:nowrap}
+.rb.a{background:#e6f5ea;color:#1d6b33}
+table.rl{border-collapse:collapse;background:var(--card);font-size:13px;margin:6px 0}
+table.rl th,table.rl td{border:1px solid #ccc;padding:3px 8px;text-align:center;white-space:nowrap}
+table.rl td.ov{background:#fff3c4}
 .gsub{font-size:11px;color:#999;padding:4px 8px 0}
 #prevModal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:25}
 #prevModal.hidden{display:none}
@@ -243,6 +255,7 @@ table.sg .stm{font-size:11px;color:#333}
   </div>
 </section>
 <section class="tab noprint" id="tab-groups">
+  <div class="stgbar" id="stgBar"></div>
   <div class="gtool">
     <button class="b" data-act="grpAdd">＋ 增加組別</button>
     <button class="b" data-act="grpDel">－ 減少組別</button>
@@ -250,6 +263,7 @@ table.sg .stm{font-size:11px;color:#333}
     <span style="color:#777;font-size:12px">每個名字旁的選單可以直接改組別。點組名旁的「特殊」可以設定／取消特殊組別。</span>
   </div>
   <div id="grpWarn"></div>
+  <details class="card" id="roleCard"><summary>各組職務一覽（飯食組長、飯食點名、手機點名、上課點名、收作業）</summary><div id="roleSum"></div></details>
   <div class="gwrap" id="grpBody"></div>
 </section>
 <section class="tab noprint" id="tab-hist">
@@ -1010,11 +1024,13 @@ function grpStats(G){
   return st;
 }
 function renderGroups(){
+  if(pruneRoles())save();
+  renderStageBar();renderRoleSum();
   const G=groups(),sp=special(),st=grpStats(G);
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'●'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'●'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
   const sorted=S.members.slice().sort((a,b)=>(isFL(b)-isFL(a))||(b.leader-a.leader)||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
@@ -1026,9 +1042,86 @@ function renderGroups(){
     const x=st[g],teams=Object.entries(x.team).map(([t,n])=>`${t.replace('組','')}${n}`).join('、');
     const bad=(v,mn,mx)=>mx-mn>1&&(v===mn||v===mx)?'class="bad"':'';
     h+=`<div class="gcol"><h4>${g}組 <span class="sp ${sp.includes(g)?'on':''}" data-act="grpSp" data-g="${g}">${sp.includes(g)?'★ 特殊':'特殊'}</span></h4>
-      <div class="st">弟兄 <b ${bad(x.M,mMin,mMax)}>${x.M}</b>・姊妹 <b ${bad(x.F,fMin,fMax)}>${x.F}</b>・樓長 <b ${bad(x.fl,lMin,lMax)}>${x.fl}</b>${teams?'<br>'+esc(teams):''}</div>${list(sorted.filter(m=>m.group===g))}</div>`;
+      <div class="st">弟兄 <b ${bad(x.M,mMin,mMax)}>${x.M}</b>・姊妹 <b ${bad(x.F,fMin,fMax)}>${x.F}</b>・樓長 <b ${bad(x.fl,lMin,lMax)}>${x.fl}</b>${teams?'<br>'+esc(teams):''}</div>${roleBlock(g)}${list(sorted.filter(m=>m.group===g))}</div>`;
   }
   $('#grpBody').innerHTML=h;
+}
+/* ---- 三個階段與各組職務 ---- */
+const RK=['ldM','ldF','meal','phone','cls','hw'];
+const RL={ldM:'飯食組長（弟兄）',ldF:'飯食組長（姊妹）',meal:'飯食點名者',phone:'手機點名者',cls:'上課點名者',hw:'收作業者'};
+const RS={ldM:'組長',ldF:'組長',meal:'飯點',phone:'手機',cls:'上課',hw:'作業'};
+const RA=['phone','cls','hw'],RB=['ldM','ldF','meal']; // A 類盡量不要兼 B 類
+const STN=['一','二','三'];
+function STG(){
+  const st=S.settings;
+  if(!st.stg){const roles={};groups().forEach(g=>{const ms=S.members.filter(m=>m.group===g&&m.leader);roles[g]={ldM:(ms.find(m=>m.gender==='M')||{}).id||'',ldF:(ms.find(m=>m.gender==='F')||{}).id||''};});
+    st.stg={cur:1,s:{1:{assign:null,roles},2:{assign:null,roles:{}},3:{assign:null,roles:{}}}};}
+  return st.stg;
+}
+const curRoles=()=>{const t=STG();return t.s[t.cur].roles;};
+function rolesOf(id){const r=curRoles(),out=[];for(const g in r)for(const k of RK)if(r[g]&&r[g][k]===id)out.push(k);return out;}
+function syncLeaders(){const ids=new Set();const r=curRoles();for(const g in r){if(r[g].ldM)ids.add(r[g].ldM);if(r[g].ldF)ids.add(r[g].ldF);}S.members.forEach(m=>m.leader=ids.has(m.id));}
+function pruneRoles(){let ch=false;const r=curRoles();for(const g in r)for(const k of RK){const id=r[g][k];if(id&&(!MID[id]||MID[id].group!==g)){r[g][k]='';ch=true;}}if(ch)syncLeaders();return ch;}
+function roleBlock(g){
+  const r=curRoles()[g]||{};const ms=S.members.filter(m=>m.group===g).sort((a,b)=>(a.gender===b.gender?0:a.gender==='M'?-1:1)||a.name.localeCompare(b.name,'zh-Hant'));
+  const sel=k=>{const pool=k==='ldM'?ms.filter(m=>m.gender==='M'):k==='ldF'?ms.filter(m=>m.gender==='F'):ms;
+    return `<div><label>${RL[k].replace('（弟兄）','※').replace('（姊妹）','●').replace('者','')}</label><select data-role="${g}|${k}"><option value="">—</option>${pool.map(m=>`<option value="${m.id}" ${r[k]===m.id?'selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;};
+  return `<div class="roles">${RK.map(sel).join('')}</div>`;
+}
+function renderStageBar(){
+  const t=STG();
+  $('#stgBar').innerHTML=`<b>名單階段：</b>${[1,2,3].map(n=>`<button class="b ${t.cur===n?'on':''}" data-act="stgGo" data-n="${n}">第${STN[n-1]}階段${t.s[n].assign||t.cur===n?'':'（未設定）'}</button>`).join('')}<span style="color:#777;font-size:12px">目前排表使用<b>第${STN[t.cur-1]}階段</b>的分組。每個階段會重新選飯食組長、點名者與收作業者。</span>`;
+}
+function renderRoleSum(){
+  const t=STG(),r=curRoles(),G=groups();
+  const nm=id=>id&&MID[id]?esc(MID[id].name):'<span style="color:#ccc">—</span>';
+  const rows=G.map(g=>{const x=r[g]||{};return `<tr><th>${g}組</th>${RK.map(k=>{const id=x[k];const ov=id&&((RA.includes(k)&&rolesOf(id).some(y=>RB.includes(y)))||(RB.includes(k)&&rolesOf(id).some(y=>RA.includes(y))));return `<td class="${ov?'ov':''}">${nm(id)}</td>`;}).join('')}</tr>`;}).join('');
+  const empty=G.reduce((a,g)=>a+RK.filter(k=>!(r[g]||{})[k]).length,0);
+  $('#roleSum').innerHTML=`<div class="bar" style="margin:6px 0"><span>第${STN[t.cur-1]}階段${empty?`　還有 <b style="color:#c01818">${empty}</b> 個職務沒選`:'　✓ 都選好了'}　<span style="font-size:12px;color:#777">黃底＝一人同時擔任點名／收作業和飯食職務</span></span><span style="flex:1"></span><button class="b" data-act="roleAuto">自動補上空白的職務</button><button class="b" data-act="rolePrint">列印職務表</button></div>
+   <div style="overflow-x:auto"><table class="rl"><tr><th>組</th>${RK.map(k=>`<th>${RL[k]}</th>`).join('')}</tr>${rows}</table></div>`;
+}
+async function roleSet(el){
+  const [g,k]=el.dataset.role.split('|');const id=el.value;const r=curRoles();r[g]=r[g]||{};const old=r[g][k]||'';
+  if(id){
+    const held=rolesOf(id).filter(x=>!(x===k&&r[g][k]===id));
+    const clash=RA.includes(k)?held.filter(x=>RB.includes(x)):RB.includes(k)?held.filter(x=>RA.includes(x)):[];
+    if(clash.length){
+      const a=await confirmBox(`<b>${esc(MID[id].name)}</b> 已經是 <b>${clash.map(x=>RL[x]).join('、')}</b>。<br>確定也要擔任 <b>${RL[k]}</b> 嗎？<br><span style="color:#777;font-size:13px">手機點名、上課點名、收作業盡量不要和飯食組長、飯食點名者是同一人。</span>`,[['ok','確定擔任兩個'],['no','改選其他人']]);
+      if(a!=='ok'){el.value=old;return;}
+    }
+  }
+  r[g][k]=id;if(k==='ldM'||k==='ldF')syncLeaders();save();renderGroups();
+}
+async function stgGo(n){
+  const t=STG();if(n===t.cur)return;
+  if(await confirmBox(`切換到<b>第${STN[n-1]}階段</b>？<br>之後排表（飯食、幫廚、招待）會改用第${STN[n-1]}階段的分組和飯食組長。<br><span style="color:#777;font-size:13px">第${STN[t.cur-1]}階段的分組和職務會保留，可以隨時切回來。</span>`,[['ok',`切換到第${STN[n-1]}階段`],['no','取消']])!=='ok')return;
+  const prev=t.cur;t.s[prev].assign=Object.fromEntries(S.members.map(m=>[m.id,m.group]));
+  const G=groups();
+  if(t.s[n].assign){S.members.forEach(m=>m.group=t.s[n].assign[m.id]||'');}
+  else{
+    const a=await confirmBox(`第${STN[n-1]}階段還沒有分組。要怎麼開始？`,[['copy',`沿用第${STN[prev-1]}階段的分組`],['all','全部重新平均分組'],['un','先全部放到「未分組」']]);
+    t.cur=n;t.s[n].roles=t.s[n].roles||{};syncLeaders();
+    if(a==='all'){S.members.forEach(m=>m.group='');grpPlace(G,S.members,[]);}
+    else if(a==='un'){S.members.forEach(m=>m.group='');}
+    t.s[n].assign=Object.fromEntries(S.members.map(m=>[m.id,m.group]));
+  }
+  t.cur=n;t.s[n].roles=t.s[n].roles||{};syncLeaders();reindex();save();renderGroups();
+}
+function roleAuto(){
+  const r=curRoles(),G=groups();let n=0;
+  for(const g of G){r[g]=r[g]||{};const ms=S.members.filter(m=>m.group===g&&!m.sick);
+    for(const k of RK){ if(r[g][k])continue;
+      const pool=k==='ldM'?ms.filter(m=>m.gender==='M'):k==='ldF'?ms.filter(m=>m.gender==='F'):ms;
+      let best=null,bs=Infinity;
+      for(const m of pool){const h=rolesOf(m.id);const sc=h.length*10+((RA.includes(k)&&h.some(x=>RB.includes(x)))||(RB.includes(k)&&h.some(x=>RA.includes(x)))?50:0)+(isFL(m)?5:0)+Math.random();if(sc<bs){bs=sc;best=m;}}
+      if(best){r[g][k]=best.id;n++;}
+    }}
+  syncLeaders();save();renderGroups();return n;
+}
+function rolePrintDoc(){
+  const t=STG(),r=curRoles(),G=groups(),css=document.querySelector('style').textContent;
+  const rows=G.map(g=>`<tr><th>${g}組</th>${RK.map(k=>`<td>${(r[g]||{})[k]&&MID[r[g][k]]?esc(MID[r[g][k]].name):''}</td>`).join('')}</tr>`).join('');
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>各組職務表 第${STN[t.cur-1]}階段</title><style>${css}\nbody{background:#fff}table.rl{margin:0 auto}table.rl td,table.rl th{padding:6px 10px;font-size:14px}</style></head><body><h3 style="text-align:center">${esc(S.settings.title)}　各組職務表（第${STN[t.cur-1]}階段）</h3><table class="rl"><tr><th>組</th>${RK.map(k=>`<th>${RL[k]}</th>`).join('')}</tr>${rows}</table><script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 // 分組成本：同性別人數、樓長、組長、專項組都要平均
 function grpPlace(G,ms,base){
@@ -1189,10 +1282,13 @@ function PT(){const st=S.settings;if(!st.post)st.post={w1:addDays('2026-12-07',-
 const weekNo=start=>Math.floor(dayDiff(start,PT().w1)/7)+1;
 function renderPost(){
   const p=PT(),cw=weekNo(cur().start);const ppl=p.people.split(/[、,，\s]+/).filter(Boolean);
+  const pwSel=(n,i)=>{const pr=(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean);const v=pr[i]||'';const o=[...ppl];if(v&&!o.includes(v))o.push(v);
+    const prev=(p.weeks[n-1]||'').split(/[、,，\s]+/);
+    return `<select data-pw="${n}" data-pi="${i}" ${v&&prev.includes(v)?'style="color:#c01818" title="連續兩週"':''}><option value="">—</option>${o.map(x=>`<option ${x===v?'selected':''} ${x===pr[1-i]?'disabled':''}>${esc(x)}</option>`).join('')}</select>`;};
   const ws=[];for(let n=+p.from;n<=+p.to;n++)ws.push(n);
   const cnt={};ppl.forEach(x=>cnt[x]=0);ws.forEach(n=>(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean).forEach(x=>cnt[x]=(cnt[x]||0)+1));
   let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);
-    t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr>${ch.map(n=>`<td class="${n===cw?'cur':''}"><input type="text" data-pw="${n}" value="${esc(p.weeks[n]||'')}" placeholder="兩位"></td>`).join('')}</tr></table>`;}
+    t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
   $('#postBody').innerHTML=`<div class="bar"><b>張貼表單及公布組別輪值</b><span style="flex:1"></span><button class="b primary" data-act="ptAuto">自動輪流排</button><button class="b" data-act="ptPrint">列印此表</button></div>
    <div class="card" style="background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13.5px;line-height:2">
     第 1 週（W1）開始日期：<input type="date" data-pt="w1" value="${p.w1}">　從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
@@ -1432,6 +1528,9 @@ function act(a,el){
    case 'grpDel':grpDel();break;
    case 'grpAuto':grpAuto();break;
    case 'grpSp':grpSp(el.dataset.g);break;
+   case 'stgGo':stgGo(+el.dataset.n);break;
+   case 'roleAuto':ask('自動補上空白的職務？（已選的不會改；會盡量避免點名／收作業和飯食職務重疊）').then(y=>{if(!y)return;const n=roleAuto();$('#roleCard').open=true;note(n?`已補上 ${n} 個職務，請檢查。`:'沒有空白的職務。');});break;
+   case 'rolePrint':openPrint(rolePrintDoc());break;
    case 'prevClose':$('#prevModal').classList.add('hidden');break;
    case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc(el.dataset.kind));win.document.close();}else{try{window.print();}catch(e){}}break;}
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
@@ -1458,16 +1557,17 @@ document.addEventListener('change',e=>{
     const ks=el.dataset.cfg.split('.');let o=w.cfg;for(let k=0;k<ks.length-1;k++)o=o[ks[k]];o[ks[ks.length-1]]=v;
     save();renderWeek();$('#cfgCard').open=true;return;
   }
+  if(el.dataset.role){roleSet(el);return;}
   if(el.dataset.mid){
     const m=MID[el.dataset.mid];if(!m)return;let v=el.type==='checkbox'?el.checked:el.value;
     if(el.dataset.mf==='floor')v=Number(v);if(el.dataset.mf==='name')v=v.replace(/\s+/g,'');
-    m[el.dataset.mf]=v;save();if(el.closest('#tab-groups'))renderGroups();return;
+    m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();return;
   }
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
-  if(el.dataset.pw){PT().weeks[el.dataset.pw]=el.value.trim();save();renderPost();return;}
+  if(el.dataset.pw){const W=PT().weeks,n=el.dataset.pw,pr=(W[n]||'').split(/[、,，\s]+/).filter(Boolean);const a=[pr[0]||'',pr[1]||''];a[+el.dataset.pi]=el.value;W[n]=a.filter(Boolean).join('、');save();renderPost();return;}
   if(el.id==='importFile'&&el.files[0]){
     const f=el.files[0];const rd=new FileReader();
     rd.onload=()=>{let d=null;try{d=JSON.parse(rd.result);if(!d.members||!d.weeks)d=null;}catch(x){d=null;}el.value='';if(!d){note('這不是排表備份檔。');return;}ask(`匯入 ${f.name}？目前的資料會被取代。`).then(y=>{if(!y)return;S=d;migrate();save();renderAll();renderSettings();});};
