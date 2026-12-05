@@ -921,6 +921,7 @@ function checkAll(w){
   list.forEach(x=>{const a=x.key&&ap[x.key];if(a&&a.v===cellVal(w,x.key)&&a.msgs.includes(x.msg))x.ok=true;});
   return {cells,list,cnt,sp,c};
 }
+const gOrd=(a,b)=>(a.gender===b.gender?0:a.gender==='M'?-1:1)||String(a.group||'~').localeCompare(String(b.group||'~'))||((b.leader?1:0)-(a.leader?1:0))||a.name.localeCompare(b.name,'zh-Hant');
 const rMark=id=>{const r=rolesOf(id);return r.includes('ldM')?'※':r.includes('ldF')?'◎':'';};
 const nameCell=(w,d,m)=>!!(w.mealNames&&w.mealNames[`m-${d}-${m}`]);
 const nameIds=(w,d,m)=>(w.mealNames&&w.mealNames[`m-${d}-${m}`])||[];
@@ -1865,8 +1866,7 @@ let rosterLife='all';
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
   const LN=lifeNums();if(rosterLife!=='all'&&rosterLife!=='none'&&!LN.includes(+rosterLife))rosterLife='all';
-  const lf=m=>+m.life||999;
-  const rows=S.members.filter(m=>rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife)).sort((a,b)=>lf(a)-lf(b)||String(a.lifeSub||'').localeCompare(String(b.lifeSub||''))||(a.gender===b.gender?0:a.gender==='M'?-1:1)||((b.leader?1:0)-(a.leader?1:0))||a.name.localeCompare(b.name,'zh-Hant'));
+  const rows=S.members.filter(m=>rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife)).sort(gOrd);
   const noLife=S.members.filter(m=>!+m.life).length;
   const tabs=`<div class="rtabs">${[['all',`全部（${S.members.length}）`],...LN.map(n=>[String(n),`${lifeName(n)}（${S.members.filter(m=>+m.life===n).length}）`]),...(noLife&&LN.length?[['none',`沒有生活組（${noLife}）`]]:[])].map(([k,l])=>`<button class="b ${rosterLife===k?'on':''}" data-act="rosterLife" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
@@ -2028,6 +2028,7 @@ function renderPicker(){
   let {title,cands}=candidatesFor(w,c,t,d,i,sel);
   const person=t!=='m'||PK.names;
   if(person&&PK.rf){const hs=roleHolders(PK.rf);cands=cands.filter(x=>hs.has(x.v)||sel.includes(x.v));}
+  if(person)cands=cands.slice().sort((a,b)=>{const ma=MID[a.v],mb=MID[b.v];return ma&&mb?gOrd(ma,mb):0;});
   const nBad=cands.filter(x=>x.iss.length).length;
   const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
   const st=$('#mList').scrollTop;
