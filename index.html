@@ -86,6 +86,7 @@ table.mini{border-collapse:collapse;font-size:12px;width:100%;margin-top:6px} ta
 .gm.M .nm{color:#1747d1} .gm.F .nm{color:#b0306a}
 .gm .lb{font-size:10px;color:#777}
 .gm select{font-size:12px;padding:1px;max-width:52px}
+.gm.wrong{background:#ffe3e3}
 .gsub{font-size:11px;color:#999;padding:4px 8px 0}
 #prevModal{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:25}
 #prevModal.hidden{display:none}
@@ -215,6 +216,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b primary" data-act="grpAuto">自動平均分組</button>
     <span style="color:#777;font-size:12px">每個名字旁的選單可以直接改組別。點組名旁的「特殊」可以設定／取消特殊組別。</span>
   </div>
+  <div id="grpWarn"></div>
   <div class="gwrap" id="grpBody"></div>
 </section>
 <section class="tab noprint" id="tab-roster">
@@ -946,6 +948,10 @@ function renderLookup(){
 }
 /* ---- 輔訓分組 ---- */
 const isFL=m=>m.floor==1||m.floor==2;
+const SP_TEAMS=['書報組','園藝組','統計組','開展組','呼牧組']; // 專項組學員只放特殊組別
+const isSpM=m=>SP_TEAMS.includes(m.team);
+function poolOf(G,m){const sp=special().filter(g=>G.includes(g)),nm=G.filter(g=>!sp.includes(g));const P=isSpM(m)?sp:nm;return P.length?P:G;}
+const wrongPool=(G,m)=>G.includes(m.group)&&!poolOf(G,m).includes(m.group);
 function setGroups(G){S.settings.groups=[...new Set(G)].sort();}
 function setSpecial(sp){S.settings.special=[...new Set(sp)].sort().join('');}
 function grpStats(G){
@@ -958,11 +964,13 @@ function renderGroups(){
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}"><span class="nm">${m.leader?(m.gender==='M'?'※':'●'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="${isSpM(m)?'專項組學員應在特殊組別':'沒有專項組，不應在特殊組別'}"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'●'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
   const sorted=S.members.slice().sort((a,b)=>(isFL(b)-isFL(a))||(b.leader-a.leader)||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
   const un=sorted.filter(m=>!G.includes(m.group));
+  const wr=S.members.filter(m=>wrongPool(G,m)).length;
+  $('#grpWarn').innerHTML=wr?`<div style="background:#fff0f0;color:#a01010;padding:8px 12px;border-radius:8px;margin-bottom:8px">有 ${wr} 人放錯組（紅底）：專項組（書報、園藝、統計、開展、呼牧）的學員應在特殊組別 ${special().join('')}，其他人應在一般組。可按「自動平均分組」→「只分未分組／放錯組的人」修正。</div>`:'';
   if(un.length) h+=`<div class="gcol un"><h4>未分組</h4><div class="st">${un.length} 人，請分到各組或按「自動平均分組」</div>${list(un)}</div>`;
   for(const g of G){
     const x=st[g],teams=Object.entries(x.team).map(([t,n])=>`${t.replace('組','')}${n}`).join('、');
@@ -979,12 +987,17 @@ function grpPlace(G,ms,base){
   const tier=m=>isFL(m)?0:m.leader?1:m.team?2:3;
   shuffle(ms.slice()).sort((a,b)=>tier(a)-tier(b)).forEach(m=>{
     let best=null,bs=Infinity;
-    for(const g of G){const sc=cnt[g][m.gender]*10+(isFL(m)?fl[g]*25:0)+(m.leader?ld[g][m.gender]*25:0)+(m.team?(tm[g][m.team]||0)*15:0)+Math.random();if(sc<bs){bs=sc;best=g;}}
+    for(const g of poolOf(G,m)){const sc=cnt[g][m.gender]*10+(isFL(m)?fl[g]*25:0)+(m.leader?ld[g][m.gender]*25:0)+(m.team?(tm[g][m.team]||0)*15:0)+Math.random();if(sc<bs){bs=sc;best=g;}}
     m.group=best;cnt[best][m.gender]++;if(isFL(m))fl[best]++;if(m.leader)ld[best][m.gender]++;if(m.team)tm[best][m.team]=(tm[best][m.team]||0)+1;
   });
 }
 // 用最少的移動讓各組男女人數差不超過 1（不動樓長、組長）
 function grpEven(G){
+  let moved=0;const sp=special().filter(g=>G.includes(g));
+  for(const PG of [sp,G.filter(g=>!sp.includes(g))]) if(PG.length>1) moved+=grpEvenPool(PG);
+  return moved;
+}
+function grpEvenPool(G){
   let moved=0;
   for(const gd of ['M','F']) for(let k=0;k<300;k++){
     const c={};G.forEach(g=>c[g]=0);S.members.forEach(m=>{if(m.gender===gd&&c[m.group]!==undefined)c[m.group]++;});
@@ -1022,12 +1035,12 @@ async function grpDel(){
   confirmBox(`已刪除 ${g} 組。${how==='spread'?`${ms.length} 人已平均分到其他組。`:how==='un'?`${ms.length} 人放在「未分組」。`:''}<br>提醒：已排好的週次中若有 ${g} 組的飯食，請到「本週排表」重新排。`,[['ok','好']]);
 }
 async function grpAuto(){
-  const G=groups();const un=S.members.filter(m=>!G.includes(m.group));
-  const btn=[];if(un.length)btn.push(['un',`只分未分組的 ${un.length} 人`]);btn.push(['even','微調：各組男女人數差不超過 1'],['all','全部重新平均分'],['no','取消']);
-  const a=await confirmBox(`要怎麼自動分組？<br><span style="color:#777;font-size:13px">會讓各組弟兄、姊妹人數、樓長、組長、專項組都盡量平均。「全部重新平均分」會打散目前的分組。分完都可以再手動調整。</span>`,btn);
+  const G=groups();const un=S.members.filter(m=>!G.includes(m.group)||wrongPool(G,m));
+  const btn=[];if(un.length)btn.push(['un',`只分未分組／放錯組的 ${un.length} 人`]);btn.push(['even','微調：各組男女人數差不超過 1'],['all','全部重新平均分'],['no','取消']);
+  const a=await confirmBox(`要怎麼自動分組？<br><span style="color:#777;font-size:13px">專項組（書報、園藝、統計、開展、呼牧）的學員只會分到特殊組別（${special().join('')||'尚未設定'}），其他人分到一般組；各組弟兄、姊妹人數、樓長、組長、專項組都盡量平均。「全部重新平均分」會打散目前的分組。分完都可以再手動調整。</span>`,btn);
   if(a==='no'||!a)return;
   if(a==='all'&&await confirmBox('確定要把所有學員全部重新分組嗎？目前的分組會被打散。',[['ok','確定重新分'],['no','取消']])!=='ok')return;
-  if(a==='un') grpPlace(G,un,S.members.filter(m=>G.includes(m.group)));
+  if(a==='un'){un.forEach(m=>m.group='');grpPlace(G,un,S.members.filter(m=>G.includes(m.group)));}
   if(a==='all'){S.members.forEach(m=>m.group='');grpPlace(G,S.members,[]);}
   let n=0; if(a==='even') n=grpEven(G);
   if(!S.settings.groups||!S.settings.groups.length)setGroups(G);
