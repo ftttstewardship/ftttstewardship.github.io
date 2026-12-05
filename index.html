@@ -921,6 +921,7 @@ function checkAll(w){
   list.forEach(x=>{const a=x.key&&ap[x.key];if(a&&a.v===cellVal(w,x.key)&&a.msgs.includes(x.msg))x.ok=true;});
   return {cells,list,cnt,sp,c};
 }
+const rMark=id=>{const r=rolesOf(id);return r.includes('ldM')?'※':r.includes('ldF')?'◎':'';};
 const nameCell=(w,d,m)=>!!(w.mealNames&&w.mealNames[`m-${d}-${m}`]);
 const nameIds=(w,d,m)=>(w.mealNames&&w.mealNames[`m-${d}-${m}`])||[];
 function cellVal(w,key){if(key[0]==='m'){const [,d,i]=key.split('-');if(nameCell(w,+d,+i))return 'N'+JSON.stringify(nameIds(w,+d,+i));}const [t,d,i]=key.split('-');if(t==='h')return JSON.stringify(hostIds(w,+d,+i));return JSON.stringify(w[{m:'meals',k:'kitchen'}[t]][d][i]);}
@@ -949,7 +950,7 @@ function mealTable(w,o,r){
     h+=`<tr><th class="lbl">${MEALS[m]}</th>`;
     for(let d=0;d<ND;d++){
       const key=`m-${d}-${m}`,gs=w.meals[d][m],cap=effMealCap(w,d,m),note=(w.cellTime||{})[key]||w.cfg.mealNote[d][m];
-      if(nameCell(w,d,m)){const ns=nameIds(w,d,m).map(id=>MID[id]?esc(fmtName(MID[id].name)):'(已刪除)');h+=o.td(key)+o.lock(key)+`<div class="nms">${ns.join('　')||(o.i?'<span class="ph">點選寫名字</span>':'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;continue;}
+      if(nameCell(w,d,m)){const ns=nameIds(w,d,m).map(id=>MID[id]?rMark(id)+esc(fmtName(MID[id].name)):'(已刪除)');h+=o.td(key)+o.lock(key)+`<div class="nms">${ns.join('　')||(o.i?'<span class="ph">點選寫名字</span>':'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;continue;}
       if(cap===0&&!gs.length){h+='<td class="x"></td>';continue;}
       const badG=new Set((r&&r.list||[]).filter(x=>x.key===key).map(x=>(x.where.match(/ ([A-Z])組$/)||[])[1]).filter(Boolean));
       h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>{const n=o.i?absIn(w,g,d,m).length:0;return `<span class="${badG.has(g)?'bad':''}">${g}${n?`<i class="ab">缺${n}</i>`:''}</span>`;}).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
@@ -983,7 +984,7 @@ function kitTable(w,o){
     for(let d=0;d<ND;d++){
       const key=`k-${d}-${t}`,ids=w.kitchen[d][t],act=kitActive(w,d,t);
       if(!act&&!ids.length){h+='<td class="x"></td>';continue;}
-      const ktm=(w.cellTime||{})[key];h+=o.td(key)+o.lock(key)+(ktm?`<div class="kline" style="justify-content:center"><span class="tm">${esc(ktm)}</span></div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="kline"><span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;}).join('')
+      const ktm=(w.cellTime||{})[key];h+=o.td(key)+o.lock(key)+(ktm?`<div class="kline" style="justify-content:center"><span class="tm">${esc(ktm)}</span></div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="kline"><span class="g">${m?m.group:'?'}</span><span class="n">${m?rMark(id):''}${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;}).join('')
         +(o.i&&ids.length<2?`<span class="ph">需${genderTxt(kitGender(o.c,d,t))}${2-ids.length}位</span>`:'')+'</td>';
     }
     h+='</tr>';
@@ -1004,7 +1005,7 @@ function hostTable(w,o){
       const g=w.cfg.hostGender[d][s],cls=[];
       if(d===0&&s<=3&&g==='F')cls.push('orange'); if(d>=5)cls.push('blue');
       const tm=(w.cellTime||{})[key]||w.cfg.hostTime[d][s],cap=hostCap(w);
-      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
+      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${m?rMark(id):''}${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
       h+=o.td(key,cls.join(' '))+o.lock(key)+(tm&&cap>1&&id?`<div class="hline" style="justify-content:center"><span class="tm">${esc(tm)}</span></div>`:'')+(id
         ?ids.map(line).join('')+(o.i&&ids.length<cap?`<span class="ph">需${genderTxt(g)}${cap-ids.length}位</span>`:'')
         :(o.i?`<span class="ph">${tm?esc(tm)+' ':''}${genderTxt(g)}${cap>1?'2位':''}</span>`:(tm?`<span class="tm">${esc(tm)}</span>`:'')))+'</td>';
@@ -1024,7 +1025,7 @@ function signSheetHTML(w){
       const key=`k-${d}-${t}`,ids=w.kitchen[d][t];
       if(!kitActive(w,d,t)&&!ids.length){h+='<td class="x"></td>';continue;}
       const tm=(w.cellTime||{})[key];
-      h+='<td>'+(tm?`<div class="stm">${esc(tm)}</div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="sl"><span>${m?m.group:'?'}</span><span>${esc(fmtName(m?m.name:''))}</span></div>`;}).join('')+'</td>';
+      h+='<td>'+(tm?`<div class="stm">${esc(tm)}</div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="sl"><span>${m?m.group:'?'}</span><span>${m?rMark(id):''}${esc(fmtName(m?m.name:''))}</span></div>`;}).join('')+'</td>';
     }
     h+='</tr>';
     const ex=t?'1548':'1028';
