@@ -45,6 +45,17 @@ td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 c
 .pair{display:flex;justify-content:space-around;font-weight:600}
 .note{color:#d00;font-size:10px}
 .foot{color:#d00;font-size:11px;font-weight:600;width:640px;margin:3px auto 0}
+.wnote{font-size:12px;font-weight:600;color:#b00000;border:1px solid #333;border-top:none;padding:3px 6px;margin:0 auto;width:fit-content;min-width:60%;max-width:100%;box-sizing:border-box;white-space:pre-wrap}
+table.gw{border-collapse:collapse;background:#fff;font-size:14px;margin:4px 0 10px}
+table.gw th,table.gw td{border:1px solid #333;text-align:center;padding:3px 4px;min-width:74px}
+table.gw thead th{background:#d4d4d4;font-weight:400}
+table.gw th.t{color:#e0201b;font-weight:700;background:#fff;min-width:90px}
+table.gw td.on{background:#ebb18b}
+table.gw td.x{font-size:16px}
+table.gw select{border:none;background:transparent;font-size:14px;text-align:center;text-align-last:center;width:100%;cursor:pointer}
+table.gw td.nt{text-align:left;padding:2px}
+table.gw td.nt input{width:100%;box-sizing:border-box;border:1px dashed #bbb;padding:3px 5px;font-size:13px}
+.gwhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px}
 .kline,.hline{display:flex;justify-content:space-between;align-items:center;padding:0 4px;gap:4px}
 .kline .g,.hline .g{width:12px;flex-shrink:0}
 .hline .tm{font-size:9px;line-height:1.1}
@@ -255,6 +266,7 @@ table.sg .stm{font-size:11px;color:#333}
   </div>
 </section>
 <section class="tab noprint" id="tab-groups">
+  <details class="card" id="gwCard" open><summary>每週時段表（飯食組、幫廚、招待備註）— 週一問輔訓後在這裡調整</summary><div id="gwBody"></div></details>
   <div class="stgbar" id="stgBar"></div>
   <div class="gtool">
     <button class="b" data-act="grpAdd">＋ 增加組別</button>
@@ -345,7 +357,7 @@ function defaultCfg(){
     hostOn,hostGender,hostTime,flags:{outreach:false,prophesy:false}};
 }
 function blankWeek(start,cfg){
-  const c=cfg?clone(cfg):defaultCfg(); c.flags={outreach:false,prophesy:false,host2:!!(cfg&&cfg.flags&&cfg.flags.host2)};
+  const c=cfg?clone(cfg):defaultCfg(); c.flags={outreach:false,prophesy:false,host2:!!(cfg&&cfg.flags&&cfg.flags.host2)};c.noteMeal='';c.noteHost='';
   return {start,cfg:c,meals:Array.from({length:5},()=>[[],[],[]]),kitchen:Array.from({length:5},()=>[[],[]]),
     hosts:Array.from({length:7},()=>Array(8).fill(null)),hosts2:Array.from({length:7},()=>Array(8).fill(null)),locks:{},published:null};
 }
@@ -930,7 +942,7 @@ function signSheetHTML(w){
 function sheetHTML(w,inter,r){
   const o=opts(w,inter,r);
   return `<div class="sheet ${inter?'i':''}"><h2>${esc(S.settings.title)}學員飯食招待服事輪值表　${ymd(w.start)}~${ymd(addDays(w.start,6))}</h2>
-   ${mealTable(w,o,r)}<div style="height:12px"></div>${rosterTable(w,inter)}<h3>幫廚輪值表</h3>${kitTable(w,o)}<h3>招待輪值表</h3>${hostTable(w,o)}</div>`;
+   ${mealTable(w,o,r)}${w.cfg.noteMeal?`<div class="wnote">備註：${esc(w.cfg.noteMeal)}</div>`:''}<div style="height:12px"></div>${rosterTable(w,inter)}<h3>幫廚輪值表</h3>${kitTable(w,o)}<h3>招待輪值表</h3>${hostTable(w,o)}${w.cfg.noteHost?`<div class="wnote">備註：${esc(w.cfg.noteHost)}</div>`:''}</div>`;
 }
 
 function renderChecks(r){
@@ -1025,7 +1037,7 @@ function grpStats(G){
 }
 function renderGroups(){
   if(pruneRoles())save();
-  renderStageBar();renderRoleSum();
+  renderGW();renderStageBar();renderRoleSum();
   const G=groups(),sp=special(),st=grpStats(G);
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
@@ -1045,6 +1057,30 @@ function renderGroups(){
       <div class="st">弟兄 <b ${bad(x.M,mMin,mMax)}>${x.M}</b>・姊妹 <b ${bad(x.F,fMin,fMax)}>${x.F}</b>・樓長 <b ${bad(x.fl,lMin,lMax)}>${x.fl}</b>${teams?'<br>'+esc(teams):''}</div>${roleBlock(g)}${list(sorted.filter(m=>m.group===g))}</div>`;
   }
   $('#grpBody').innerHTML=h;
+}
+/* ---- 每週時段表（輔訓頁） ---- */
+function renderGW(){
+  const w=cur(),cfg=w.cfg,wn=weekNo(w.start),W=wn>0?'W'+wn:'';
+  const dates=[0,1,2,3,4,5,6].map(d=>md(addDays(w.start,d)));
+  const head=`<thead><tr><th></th>${DAYS.map(x=>`<th>${x}</th>`).join('')}</tr></thead>`;
+  const dRow=t=>`<tr><th class="t">${W}${t}</th>${dates.map(x=>`<td>${x}</td>`).join('')}</tr>`;
+  let h=`<div class="gwhead"><b>週次：</b><select id="gwWeek">${S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${weekNo(x.start)>0?'W'+weekNo(x.start)+'　':''}${md(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('')}</select><button class="b" data-act="newWeek">＋ 建立下一週</button><span style="font-size:12px;color:#777">點格子即可改；橘色＝有服事。這裡改的和「本週排表」的時段設定是同一份。</span></div>
+  <div style="overflow-x:auto"><table class="gw">${head}<tbody>${dRow('飯食組')}`;
+  for(let m=0;m<3;m++){h+=`<tr><th>${['早餐','中餐','晚餐'][m]}</th>`;
+    for(let d=0;d<5;d++){const v=effMealCap(w,d,m),lockd=cfg.flags.outreach&&d===3&&m===2;
+      h+=`<td class="${v?'on':'off'}">${lockd?'X':`<select data-cfg="mealCap.${d}.${m}">${[[0,'X'],[1,'1組'],[2,'2組']].map(([a,b])=>`<option value="${a}" ${+cfg.mealCap[d][m]===a?'selected':''}>${b}</option>`).join('')}</select>`}</td>`;}
+    if(m===0)h+=`<td colspan="2" rowspan="3" class="x">X</td>`;h+='</tr>';}
+  h+=`<tr><th>備註</th><td colspan="7" class="nt"><input type="text" data-cfg="noteMeal" value="${esc(cfg.noteMeal||'')}" placeholder="這週飯食要特別注意的事（會印在飯食表下方）"></td></tr>`;
+  h+=`<tr><td colspan="8" style="border:none;height:10px"></td></tr>${dRow('幫廚')}`;
+  for(let t=0;t<2;t++){h+=`<tr><th>${KT[t]}</th>`;
+    for(let d=0;d<5;d++){const on=kitActive(w,d,t),o=cfg.kitOn[d][t],cv=o===true?'true':o===false?'false':'null';
+      h+=`<td class="${on?'on':'off'}"><select data-cfg="kitOn.${d}.${t}"><option value="null" ${cv==='null'?'selected':''}>${on?'2位':'X'}</option><option value="true" ${cv==='true'?'selected':''}>2位（固定開）</option><option value="false" ${cv==='false'?'selected':''}>X（固定關）</option></select></td>`;}
+    if(t===0)h+=`<td colspan="2" rowspan="2" class="x">X</td>`;h+='</tr>';}
+  h+=`<tr><td colspan="8" style="border:none;height:10px"></td></tr><tr><th class="t">${W}招待</th>${dates.map(x=>`<td>${x}</td>`).join('')}</tr>
+   <tr><th>班數</th>${[0,1,2,3,4,5,6].map(d=>{const n=cfg.hostOn[d].filter(Boolean).length;return `<td class="${n?'on':'off'}">${n?n+'班':'X'}</td>`;}).join('')}</tr>
+   <tr><th>備註</th><td colspan="7" class="nt"><input type="text" data-cfg="noteHost" value="${esc(cfg.noteHost||'')}" placeholder="這週招待要特別注意的事（會印在招待表下方）"></td></tr>`;
+  h+=`</tbody></table></div><div style="font-size:12px;color:#777">招待各班的開關、性別、特殊時間，請到「本週排表」→ 時段設定調整。</div>`;
+  $('#gwBody').innerHTML=h;
 }
 /* ---- 三個階段與各組職務 ---- */
 const RK=['ldM','ldF','meal','phone','cls','hw'];
@@ -1493,7 +1529,7 @@ function clearUnlocked(w,types){
 function act(a,el){
   const w=cur();
   switch(a){
-   case 'newWeek':{const last=S.weeks[S.weeks.length-1];const nw=blankWeek(addDays(last.start,7),last.cfg);nw.cfg.kitGender=Array.from({length:5},()=>['auto','auto']);S.weeks.push(nw);S.current=nw.start;save();renderWeek();break;}
+   case 'newWeek':{const last=S.weeks[S.weeks.length-1];const nw=blankWeek(addDays(last.start,7),last.cfg);nw.cfg.kitGender=Array.from({length:5},()=>['auto','auto']);S.weeks.push(nw);S.current=nw.start;save();renderWeek();if($('#tab-groups').classList.contains('on')||$('#tab-groups').offsetParent)renderGroups();break;}
    case 'delWeek':if(S.weeks.length>1)ask(`確定刪除 ${ymd(w.start)} 這一週的排表？刪除後無法復原。`).then(y=>{if(!y)return;S.weeks=S.weeks.filter(x=>x!==w);S.current=S.weeks[S.weeks.length-1].start;save();renderWeek();});break;
    case 'autoAll':runAuto('all');break;
    case 'autoMeals':runAuto('m');break;
@@ -1550,12 +1586,13 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   const el=e.target;
   if(el.id==='weekSel'){S.current=el.value;save();renderWeek();return;}
+  if(el.id==='gwWeek'){S.current=el.value;save();renderWeek();renderGroups();return;}
   if(el.dataset.cfg){
     const w=cur();let v=el.type==='checkbox'?el.checked:el.value;
     if(/^(mealCap)\./.test(el.dataset.cfg))v=Number(v);
     if(v==='null')v=null;else if(v==='true')v=true;else if(v==='false')v=false;
     const ks=el.dataset.cfg.split('.');let o=w.cfg;for(let k=0;k<ks.length-1;k++)o=o[ks[k]];o[ks[ks.length-1]]=v;
-    save();renderWeek();$('#cfgCard').open=true;return;
+    save();renderWeek();if(el.closest('#tab-groups'))renderGroups();else $('#cfgCard').open=true;return;
   }
   if(el.dataset.role){roleSet(el);return;}
   if(el.dataset.mid){
