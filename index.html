@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>管家職分・排表助手</title>
+<title>管家職分・行政組</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="theme-color" content="#2f3a4a">
@@ -15,6 +15,9 @@
 body{margin:0;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:#222;font-size:14px}
 header{background:#2f3a4a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;font-weight:600}
+.brand{display:flex;flex-direction:column;gap:1px;max-width:min(560px,100%)}
+#vision{font-size:12px;color:#cfd6e0;line-height:1.4}
+#vision:empty{display:none}
 nav button{background:transparent;color:#cfd6e0;border:0;padding:6px 12px;border-radius:6px;font-size:14px;cursor:pointer}
 nav button.on{background:#fff;color:#2f3a4a}
 main{padding:16px 18px}
@@ -239,7 +242,7 @@ table.sg .stm{font-size:11px;color:#333}
 </head>
 <body>
 <header class="noprint">
-  <h1>管家職分・排表助手</h1><span id="sync" style="font-size:12px;color:#cfd6e0"></span>
+  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span>
   <nav>
     <button data-tab="week" class="on">本週排表</button>
     <button data-tab="print">列印預覽</button>
@@ -1781,6 +1784,7 @@ function renderSettings(){
   const st=S.settings;
   $('#setBody').innerHTML=`<div class="setgrid">
    <label>學期名稱（表頭）</label><input type="text" data-set="title" value="${esc(st.title)}">
+   <label>異象的經文（左上角第二行）</label><input type="text" data-set="vision" value="${esc(st.vision||'')}" placeholder="例如：經文內容（書卷 章：節）">
    <label>學期週次</label><div>${semHTML().replace('<b>學期週次</b>　','')}</div>
    <label>特殊組別</label><input type="text" data-set="special" value="${esc(st.special)}" placeholder="例如 HIJK">
    <label>飯食表下方紅字</label><input type="text" data-set="mealFoot" value="${esc(st.mealFoot)}">
@@ -1809,7 +1813,8 @@ function renderSettings(){
   </ul>
   </div>`;
 }
-function renderAll(){renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderVision(){const e=$('#vision');if(e)e.textContent=(S.settings&&S.settings.vision)||'';}
+function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
@@ -2030,7 +2035,7 @@ document.addEventListener('change',e=>{
     if(el.dataset.mf==='floor')v=Number(v);if(el.dataset.mf==='name')v=v.replace(/\s+/g,'');
     m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();return;
   }
-  if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();return;}
+  if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();if(el.dataset.set==='vision')renderVision();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.id==='pkNames'&&PK){PK.names=el.checked;PK.cap=el.checked?99:PK.cap0;PK.sel=el.checked?(nameIds(cur(),PK.d,PK.i).slice()):cur().meals[PK.d][PK.i].slice();renderPicker();return;}
@@ -2052,7 +2057,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('input',e=>{if(e.target.id==='pkTime'&&PK)PK.time=e.target.value;});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PK)closePicker();});
 
-load();renderWeek();cloudInit();gsInit();fbInit();
+load();renderVision();renderWeek();cloudInit();gsInit();fbInit();
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!window.claude)window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 </script>
 </body>
