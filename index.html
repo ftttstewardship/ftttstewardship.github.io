@@ -575,8 +575,8 @@ async function fbInit(){
     fbKey=await sha256('rota|'+pass);
     let snap;try{snap=await fbRef('').get();}catch(e){setSync('☁ 連不到雲端，資料先存在這台裝置');FB=null;return;}
     if(snap.exists){passSet(pass);break;}
-    const a=await confirmBox('找不到這個通行碼的排表資料。請確認通行碼有沒有打錯。',[['retry','重新輸入'],['new','我是負責人：用這個通行碼建立排表']]);
-    if(a==='new'){passSet(pass);fbNew=true;fbDirty=true;await fbPush();break;}
+    const a=await confirmBox('找不到這個通行碼的排表資料。請確認通行碼有沒有打錯（大小寫、全形半形、空格都要一樣）。<br><b style="color:#a01010">如果你們已經在用排表，請按「重新輸入」，不要建立新的。</b>',[['retry','重新輸入'],['new','我是負責人：建立一份全新的空白排表']]);
+    if(a==='new'){const p2=await askPass('要建立一份全新、空白的排表（原本的資料不會在這裡）。\n請再輸入一次同樣的通行碼確認：');if(p2!==pass){await note('兩次輸入的不一樣，沒有建立。請重新輸入原本的通行碼。');pass='';continue;}passSet(pass);fbNew=true;fbDirty=true;await fbPush();break;}
     pass='';
   }
   const fail=()=>setSync('☁ 雲端連線中斷，請重新整理頁面');
@@ -1973,6 +1973,24 @@ function renderRoster(){
   for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td style="text-align:center;color:#a01010;font-weight:700" title="沒有開展會所＝地遠（自動判斷）">${isFar(m)?'遠':''}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   $('#rosterBody').innerHTML=tabs+html+'</table>';
 }
+const APP_VER='rota-v44';
+function cloudInfoHTML(){
+  const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
+  return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
+   <br><span style="font-size:12.5px;color:#555">這份資料：學員 ${mem} 位、排表 ${wk} 週、學期留檔 ${arc} 個檔案。版本 ${APP_VER}</span>
+   <br><button class="b" data-act="switchPass">換通行碼／切換到另一份資料</button>
+   <div style="font-size:12px;color:#777;margin-top:4px">如果資料突然全部不見，多半是這台裝置連到了別的通行碼。按上面的按鈕，輸入你們原本的通行碼就會回來。</div>`;}
+async function switchPass(){
+  if(!FB){note('目前沒有連上雲端，請確認網路後重新整理頁面。');return;}
+  const p=await askPass('輸入要切換的通行碼（你們原本在用的那一組）：');if(!p)return;
+  const key=await sha256('rota|'+p);let snap;try{snap=await FB.doc('rota/'+key).get();}catch(e){note('連不到雲端，請稍後再試。');return;}
+  if(!snap.exists){note('找不到這個通行碼的排表資料，沒有切換。請確認有沒有打錯。');return;}
+  let d={};try{d=JSON.parse(snap.data().data);}catch(e){}
+  const mem=(d.members||[]).length,arc=((d.settings||{}).archive||[]).length;
+  if(key===fbKey){note(`這台裝置現在用的就是這個通行碼（學員 ${mem} 位、學期留檔 ${arc} 個）。`);return;}
+  if(!await ask(`找到了：這份資料有學員 ${mem} 位、學期留檔 ${arc} 個檔案。\n要把這台裝置切換到這份資料嗎？`))return;
+  passSet(p);try{localStorage.removeItem(LS_KEY);}catch(e){}location.reload();
+}
 function renderSettings(){
   const st=S.settings;
   $('#setBody').innerHTML=`<div class="setgrid">
@@ -1983,6 +2001,7 @@ function renderSettings(){
    <label>飯食表下方紅字</label><input type="text" data-set="mealFoot" value="${esc(st.mealFoot)}">
    <label>期初帶領模式</label><label><input type="checkbox" data-set="mentoring" ${st.mentoring?'checked':''}> 幫廚、招待都盡量一位一期＋一位二期（學員名單要填期別；打勾後招待會改成每班 2 位）</label>
    <label>開展地遠的定義</label><input type="text" data-set="farNote" value="${esc(st.farNote)}">
+   <label>雲端資料</label><div id="cloudInfo">${cloudInfoHTML()}</div>
    <label>資料備份</label><div><button class="b" data-act="export">匯出備份檔</button> <button class="b" data-act="import">匯入備份檔</button> <button class="b danger" data-act="reset">重設為初始資料</button></div>
   </div>
   <div class="help">
@@ -2257,6 +2276,8 @@ function act(a,el){
    case 'prevWeek':showPrev();break;
    case 'hoEdit':hoEdit=true;renderHandover();break;
    case 'calImport':$('#calFile').click();break;
+   case 'switchPass':switchPass();break;
+   case 'passReveal':passGet().then(p=>{const e=$('#passShow');if(e)e.textContent=p||'（沒有存）';});break;
    case 'arcFind':arcFind();break;
    case 'arcAdd':if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能留檔。');break;}$('#arcFile').click();break;
    case 'arcOpen':arcOpen(el.dataset.id,false);break;
