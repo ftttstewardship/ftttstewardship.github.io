@@ -44,6 +44,8 @@ table.host th.lbl{width:76px;font-size:11.5px} table.host td,table.host th:not(.
 td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 calc(50% - .6px),#222 calc(50% + .6px),transparent calc(50% + .6px))}
 .pair{display:flex;justify-content:space-around;font-weight:600}
 .note{color:#d00;font-size:10px}
+.semrow{background:#f4f6fa;border-radius:8px;padding:6px 8px;margin:4px 0}
+.semrow input[type=date]{font-size:13px}
 .foot{color:#d00;font-size:11px;font-weight:600;width:640px;margin:3px auto 0}
 .wnote{font-size:12px;font-weight:600;color:#b00000;border:1px solid #333;border-top:none;padding:3px 6px;margin:0 auto;width:fit-content;min-width:60%;max-width:100%;box-sizing:border-box;white-space:pre-wrap}
 table.gw{border-collapse:collapse;background:#fff;font-size:14px;margin:4px 0 10px}
@@ -1019,7 +1021,7 @@ function cfgHTML(w){
 /* ================= 主畫面 ================= */
 function renderWeek(){
   const w=cur();
-  $('#weekSel').innerHTML=S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${ymd(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('');
+  $('#weekSel').innerHTML=S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${wkPre(x.start)}${ymd(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('');
   $('#pubInfo').innerHTML=w.published?`已標記公告。之後修改的格子會以紅字列印。<a href="#" data-act="unpublish">取消標記</a>`:'';
   $('#cfgBody').innerHTML=cfgHTML(w);
   const r=checkAll(w);
@@ -1029,7 +1031,7 @@ function renderWeek(){
 function showPrev(){
   const w=cur(),p=weekAt(w.start,-7);
   if(!p){note(`找不到上週（${ymd(addDays(w.start,-7))} 開始）的排表。`);return;}
-  $('#prevTitle').textContent=`上週輪值表　${ymd(p.start)}～${ymd(addDays(p.start,6))}（只能看，不能改）`;
+  $('#prevTitle').textContent=`上週輪值表　${wkPre(p.start)}${ymd(p.start)}～${ymd(addDays(p.start,6))}（只能看，不能改）`;
   $('#prevSheet').innerHTML=sheetHTML(p,false,null);
   $('#prevModal').classList.remove('hidden','two');
 }
@@ -1050,7 +1052,7 @@ function dutiesOf(w,m){
 }
 function renderLookup(){
   const sel=$('#lkWeek');const keep=sel.value||S.current;
-  sel.innerHTML=S.weeks.map(w=>`<option value="${w.start}" ${w.start===keep?'selected':''}>${ymd(w.start)} ～ ${md(addDays(w.start,6))}</option>`).join('');
+  sel.innerHTML=S.weeks.map(w=>`<option value="${w.start}" ${w.start===keep?'selected':''}>${wkPre(w.start)}${ymd(w.start)} ～ ${md(addDays(w.start,6))}</option>`).join('');
   if(!S.weeks.some(w=>w.start===keep)&&S.weeks.length)sel.value=cur().start;
   const w=S.weeks.find(x=>x.start===sel.value)||cur();
   const q=($('#lkName').value||'').replace(/\s/g,'');
@@ -1101,11 +1103,11 @@ function renderGroups(){
 }
 /* ---- 每週時段表（輔訓頁） ---- */
 function renderGW(){
-  const w=cur(),cfg=w.cfg,wn=weekNo(w.start),W=wn>0?'W'+wn:'';
+  const w=cur(),cfg=w.cfg,wn=weekNo(w.start),W=wn>=0?'W'+wn:'';
   const dates=[0,1,2,3,4,5,6].map(d=>md(addDays(w.start,d)));
   const head=`<thead><tr><th></th>${DAYS.map(x=>`<th>${x}</th>`).join('')}</tr></thead>`;
   const dRow=t=>`<tr><th class="t">${W}${t}</th>${dates.map(x=>`<td>${x}</td>`).join('')}</tr>`;
-  let h=`<div class="gwhead"><b>週次：</b><select id="gwWeek">${S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${weekNo(x.start)>0?'W'+weekNo(x.start)+'　':''}${md(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('')}</select><button class="b" data-act="newWeek">＋ 建立下一週</button><span style="font-size:12px;color:#777">點格子即可改；橘色＝有服事。這裡改的和「本週排表」的時段設定是同一份。</span></div>
+  let h=`<div class="gwhead"><b>週次：</b><select id="gwWeek">${S.weeks.map(x=>`<option value="${x.start}" ${x.start===w.start?'selected':''}>${wkPre(x.start)}${md(x.start)} ～ ${md(addDays(x.start,6))}</option>`).join('')}</select><button class="b" data-act="newWeek">＋ 建立下一週</button><span style="font-size:12px;color:#777">點格子即可改；橘色＝有服事。這裡改的和「本週排表」的時段設定是同一份。</span></div>
   <div style="overflow-x:auto"><table class="gw">${head}<tbody>${dRow('飯食組')}`;
   for(let m=0;m<3;m++){h+=`<tr><th>${['早餐','中餐','晚餐'][m]}</th>`;
     for(let d=0;d<7;d++){const v=effMealCap(w,d,m),lockd=cfg.flags.outreach&&d===3&&m===2;
@@ -1373,6 +1375,20 @@ function hoPrintDoc(){
 /* ---- 貼表、公布組別輪值 ---- */
 function PT(){const st=S.settings;if(!st.post)st.post={w1:addDays('2026-12-07',-19*7),from:3,to:20,people:'',weeks:{}};return st.post;}
 const weekNo=start=>Math.floor(dayDiff(start,PT().w1)/7)+1;
+const snapMon=d=>{const k=((dayDiff(d,'2026-12-07')%7)+7)%7;return addDays(d,-k);};
+const semWeeks=()=>{const p=PT();return p.end?weekNo(p.end):0;};
+const wkLbl=start=>{const n=weekNo(start);if(n<0)return '';const N=semWeeks();return 'W'+n+(N&&n>N?'（學期後）':'');};
+const wkPre=start=>{const l=wkLbl(start);return l?l+'　':'';};
+function semHTML(){const p=PT(),N=semWeeks();
+  return `<div class="semrow"><b>學期週次</b>　W1 開始（週一）：<input type="date" data-sem="w1" value="${p.w1}">
+   　結束日期：<input type="date" data-sem="end" value="${p.end||''}">　或共 <input type="number" data-sem="weeks" value="${N||''}" style="width:52px" min="1"> 週
+   <div style="font-size:12px;color:#777;margin-top:3px">W0＝${md(addDays(p.w1,-7))}～${md(addDays(p.w1,-1))}（W1 前一週）。${N?`本學期 W0～W${N}，到 ${md(p.end)}。`:''}下學期沒有改開始日期，週次會一直往下數。改結束日期或週數，貼表輪值也會排到最後一週。</div></div>`;}
+function semSet(el){const p=PT(),k=el.dataset.sem,v=el.value;
+  if(k==='w1'&&v){const N=semWeeks();p.w1=snapMon(v);if(N)p.end=addDays(p.w1,N*7-1);}
+  else if(k==='end'){p.end=v||'';}
+  else if(k==='weeks'){const n=+v;p.end=n>0?addDays(p.w1,n*7-1):'';}
+  const N=semWeeks();if(N)p.to=N;
+  save();renderAll();renderSettings();}
 function renderPost(){
   const p=PT(),cw=weekNo(cur().start);const ppl=p.people.split(/[、,，\s]+/).filter(Boolean);
   const pwSel=(n,i)=>{const pr=(p.weeks[n]||'').split(/[、,，\s]+/).filter(Boolean);const v=pr[i]||'';const o=[...ppl];if(v&&!o.includes(v))o.push(v);
@@ -1384,7 +1400,7 @@ function renderPost(){
     t+=`<table class="pt"><tr><th class="h" rowspan="2">張貼表單及<br>公布組別</th>${ch.map(n=>`<th class="${n===cw?'cur':''}">W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr>${ch.map(n=>`<td class="${n===cw?'cur':''}">${pwSel(n,0)}${pwSel(n,1)}</td>`).join('')}</tr></table>`;}
   $('#postBody').innerHTML=`<div class="bar"><b>張貼表單及公布組別輪值</b><span style="flex:1"></span><button class="b primary" data-act="ptAuto">自動輪流排</button><button class="b" data-act="ptPrint">列印此表</button></div>
    <div class="card" style="background:var(--card);border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:13.5px;line-height:2">
-    第 1 週（W1）開始日期：<input type="date" data-pt="w1" value="${p.w1}">　從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
+    ${semHTML()}從 W<input type="number" data-pt="from" value="${p.from}" style="width:50px"> 到 W<input type="number" data-pt="to" value="${p.to}" style="width:50px"><br>
     行政組成員（用頓號分開）：<input type="text" data-pt="people" value="${esc(p.people)}" style="width:min(420px,90%)" placeholder="例如：甲、乙、丙、丁">
     <div style="font-size:12px;color:#777">本週（${ymd(cur().start)}）是 <b>W${cw}</b>，表中黃底。每格填兩位，用頓號分開；改完自動儲存。</div>
     ${ppl.length?`<div style="font-size:12.5px">次數：${ppl.map(x=>`${esc(x)} ${cnt[x]||0}`).join('、')}</div>`:''}
@@ -1527,6 +1543,9 @@ async function xlImport(files){
     for(const rows of sheets){const before=recs.length;const g=parseGrid(rows,lg,recs,info);if(g){n+=g;kinds.add('life');continue;}const t=parseTables(rows,f.name.replace(/\.[^.]+$/,''),recs);n+=t.found;t.kinds.forEach(k=>kinds.add(k));}
     fileRes.push(n?`<b>${esc(f.name)}</b>：${[...kinds].map(k=>KIND_TXT[k]).join('＋')}，${n} 位`:`<span style="color:#c01818">${esc(f.name)}：看不出名單（要有「姓名」欄，或「第一組」這種分組表）</span>`);
   }
+  {const code=id=>{const x=String(id||'').match(/^(\d{2})([SF])/i);return x?(+x[1])*2+(x[2].toUpperCase()==='F'?1:0):-1;};
+   const top=Math.max(-1,...recs.map(r=>code(r.sid)));
+   if(top>=0)recs.forEach(r=>{if(r.src==='life'&&r.sid&&!r.term){const c=code(r.sid);r.term=c===top?'1':c===top-1?'2':'';}});}
   if(!recs.length){confirmBox(fileRes.join('<br>')+'<br>沒有讀到任何學員。',[['ok','好']]);return;}
   // 合併同一人
   const P=new Map();
@@ -1589,6 +1608,7 @@ function renderSettings(){
   const st=S.settings;
   $('#setBody').innerHTML=`<div class="setgrid">
    <label>學期名稱（表頭）</label><input type="text" data-set="title" value="${esc(st.title)}">
+   <label>學期週次</label><div>${semHTML().replace('<b>學期週次</b>　','')}</div>
    <label>特殊組別</label><input type="text" data-set="special" value="${esc(st.special)}" placeholder="例如 HIJK">
    <label>飯食表下方紅字</label><input type="text" data-set="mealFoot" value="${esc(st.mealFoot)}">
    <label>期初帶領模式</label><label><input type="checkbox" data-set="mentoring" ${st.mentoring?'checked':''}> 幫廚盡量一位一期＋一位二期（學員名單要填期別）</label>
@@ -1823,6 +1843,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;save();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
+  if(el.dataset.sem){semSet(el);return;}
   if(el.dataset.pt){const p=PT();p[el.dataset.pt]=el.type==='number'?Number(el.value):el.value;save();renderPost();return;}
   if(el.dataset.pw){const W=PT().weeks,n=el.dataset.pw,pr=(W[n]||'').split(/[、,，\s]+/).filter(Boolean);const a=[pr[0]||'',pr[1]||''];a[+el.dataset.pi]=el.value;W[n]=a.filter(Boolean).join('、');save();renderPost();return;}
   if(el.id==='xlFile'&&el.files.length){const fs=[...el.files];el.value='';xlImport(fs);return;}
