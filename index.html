@@ -311,7 +311,7 @@ table.sg .stm{font-size:11px;color:#333}
     <span style="color:#777;font-size:12px">每個名字旁的選單可以直接改組別。點組名旁的「特殊」可以設定／取消特殊組別。</span>
   </div>
   <div id="grpWarn"></div>
-  <details class="card" id="roleCard"><summary>各組職務一覽（輔訓組：飯食組長、飯食小幫手、飯食點名｜生活組：手機點名、上課點名、收作業、成績登記）</summary><div id="roleSum"></div></details>
+  <details class="card" id="roleCard"><summary>各組職務一覽（輔訓組：飯食組長、飯食點名者｜生活組：手機點名、上課點名、收作業、成績登記）</summary><div id="roleSum"></div></details>
   <div class="gwrap" id="grpBody"></div>
 </section>
 <section class="tab noprint" id="tab-hist">
@@ -339,7 +339,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
     <button class="b primary" data-act="xlImport">📄 匯入名單檔（可多選）</button>
     <button class="b" data-act="xlTemplate">下載 Excel 範本</button>
-    <span style="color:#777">可一次選多個檔，一個檔有好幾個分頁也可以（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別名單…），每個分頁會自己辨認內容。飯食分組：弟兄第一行標 ※＝飯食組長、姊妹第一行標 ◎＝飯食小幫手（名字前加 ※／◎ 也可以），會自動設好。藍底＝樓長（實習／正式）。改完自動儲存。</span>
+    <span style="color:#777">可一次選多個檔，一個檔有好幾個分頁也可以（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別名單…），每個分頁會自己辨認內容。飯食分組：弟兄第一行標 ※＝飯食組長、姊妹第一行標 ◎＝飯食點名者（名字前加 ※／◎ 也可以），會自動設好。藍底＝樓長（實習／正式）。改完自動儲存。</span>
   </div>
   <div id="rosterBody"></div>
 </section>
@@ -1178,10 +1178,10 @@ function renderGW(){
   $('#gwBody').innerHTML=h;
 }
 /* ---- 三個階段與各組職務 ---- */
-const GK=['ldM','ldF','meal'],LK=['phone','cls','hw','grade'],RK=[...GK,...LK];
-const RL={ldM:'飯食組長（弟兄）',ldF:'飯食小幫手（姊妹）',meal:'飯食點名者',phone:'手機點名者',cls:'上課點名者',hw:'收作業者',grade:'成績登記者'};
-const RS={ldM:'組長',ldF:'小幫手',meal:'飯點',phone:'手機',cls:'上課',hw:'作業',grade:'成績'};
-const RA=['phone','cls','hw'],RB=['ldM','ldF','meal']; // A 類盡量不要兼 B 類
+const GK=['ldM','ldF'],LK=['phone','cls','hw','grade'],RK=[...GK,...LK];
+const RL={ldM:'飯食組長（弟兄）',ldF:'飯食點名者（姊妹）',meal:'飯食點名者',phone:'手機點名者',cls:'上課點名者',hw:'收作業者',grade:'成績登記者'};
+const RS={ldM:'組長',ldF:'點名',meal:'飯點',phone:'手機',cls:'上課',hw:'作業',grade:'成績'};
+const RA=['phone','cls','hw'],RB=['ldM','ldF']; // A 類盡量不要兼 B 類
 const STN=['一','二','三'];
 const CNN=n=>'〇一二三四五六七八九十'[n]||String(n);
 const isLU=u=>String(u).startsWith('生');
@@ -1197,7 +1197,7 @@ function STG(){
 const curRoles=()=>{const t=STG();return t.s[t.cur].roles;};
 function rolesOf(id){const r=curRoles(),out=[];for(const g in r)for(const k of RK)if(r[g]&&r[g][k]===id)out.push(k);return out;}
 function syncLeaders(){const ids=new Set();const r=curRoles();for(const g in r){if(r[g].ldM)ids.add(r[g].ldM);if(r[g].ldF)ids.add(r[g].ldF);}S.members.forEach(m=>m.leader=ids.has(m.id));}
-function pruneRoles(){let ch=false;const r=curRoles();for(const g in r){const ok=isLU(g)?LK:GK;for(const k of Object.keys(r[g])){const id=r[g][k];if(!id)continue;const m=MID[id];if(!ok.includes(k)||!m||!(isLU(g)?+m.life===+g.slice(1):m.group===g)){r[g][k]='';ch=true;}}}if(ch)syncLeaders();return ch;}
+function pruneRoles(){let ch=false;const r=curRoles();for(const g in r){if(r[g]&&r[g].meal){if(!r[g].ldF)r[g].ldF=r[g].meal;delete r[g].meal;ch=true;}const ok=isLU(g)?LK:GK;for(const k of Object.keys(r[g])){const id=r[g][k];if(!id)continue;const m=MID[id];if(!ok.includes(k)||!m||!(isLU(g)?+m.life===+g.slice(1):m.group===g)){r[g][k]='';ch=true;}}}if(ch)syncLeaders();return ch;}
 function roleBlock(g){
   const r=curRoles()[g]||{};const ms=S.members.filter(m=>m.group===g).sort((a,b)=>(a.gender===b.gender?0:a.gender==='M'?-1:1)||a.name.localeCompare(b.name,'zh-Hant'));
   const sel=k=>{const pool=k==='ldM'?ms.filter(m=>m.gender==='M'):k==='ldF'?ms.filter(m=>m.gender==='F'):ms;
@@ -1819,7 +1819,7 @@ async function xlImport(files){
   const nRoles=people.reduce((a,p)=>a+p.roles.length,0);
   let html=`<div style="font-size:14px">${fileRes.join('<br>')}</div><hr style="border:none;border-top:1px solid #eee">
     新加入 <b>${add.length}</b> 位、更新資料 <b>${upd.length}</b> 位${gone.length?`、目前名單有 <b>${gone.length}</b> 位不在分組表裡`:''}。
-    ${SG.map(k=>`<br>${k?`第${STN[k-1]}階段飯食分組`:'飯食分組'}：${GLs(k).map(g=>`${g}組${inS(k).filter(p=>p.gs[k]===g).length}人`).join('、')}${inS(k).some(p=>p.ls&&p.ls[k])?`；組長／小幫手 ${inS(k).filter(p=>p.ls&&p.ls[k]).length} 位`:''}`).join('')}
+    ${SG.map(k=>`<br>${k?`第${STN[k-1]}階段飯食分組`:'飯食分組'}：${GLs(k).map(g=>`${g}組${inS(k).filter(p=>p.gs[k]===g).length}人`).join('、')}${inS(k).some(p=>p.ls&&p.ls[k])?`；組長／點名者 ${inS(k).filter(p=>p.ls&&p.ls[k]).length} 位`:''}`).join('')}
     ${L.length?`<br>生活組：${L.map(n=>`第${CNN(n)}組 ${people.filter(p=>+p.life===n).length}人`).join('、')}${nRoles?`；職務 ${nRoles} 個（手機點名、上課點名、收作業、成績登記）`:''}`:''}
     ${miss.length?`<div style="color:#c01818;font-size:13px;margin-top:6px">名單裡找不到，先略過：${miss.map(p=>esc(p.name)).join('、')}${hasLife?'':'<br>（請一起選分組表，或先匯入分組表）'}</div>`:''}
     ${info.skipped.length?`<div style="color:#777;font-size:13px;margin-top:4px">沒有學號、沒匯入：${info.skipped.map(esc).join('、')}</div>`:''}
@@ -1871,7 +1871,7 @@ function renderRoster(){
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
-  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>小幫手※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
+  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
   for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td>${cb(m,'far')}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   $('#rosterBody').innerHTML=tabs+html+'</table>';
 }
@@ -1919,7 +1919,7 @@ function renderSettings(){
   </ol>
   <h3>目前的假設（不對請告訴我）</h3>
   <ul>
-   <li>※＝飯食組長（弟兄）、◎＝飯食小幫手（姊妹），會排在該組弟兄／姊妹的第一行；不是樓長，樓長要另外在名單中勾選。</li>
+   <li>※＝飯食組長（弟兄）、◎＝飯食點名者（姊妹），會排在該組弟兄／姊妹的第一行；不是樓長，樓長要另外在名單中勾選。</li>
    <li>#1「連兩天不在晨興」：前一天或後一天，組別有早餐服事。#4「連兩天不在午休」：前一天或後一天，組別有午餐服事或 1030 幫廚。</li>
    <li>「不連兩週」以前一週為準，算硬性條件；跟兩週前一樣的，算「例外需交通」。</li>
    <li>招待時段的性別預設照 12/7 那週的表：#1～#4 姊妹、#6～#8 弟兄；#5 是週一、二、五弟兄，週三、四姊妹。可以在「本週設定」改。</li>
@@ -1935,7 +1935,7 @@ const HELP={
 <li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
 <li><b>本週設定</b>：飯食每餐幾組（無／1組／2組）、幫廚開不開、招待哪些班、性別、特殊時間。週六、主日沒有就選「無」，表上會打 X。</li>
 <li><b>一鍵自動排</b>：照順序排飯食→幫廚→招待；也可以只排其中一項。</li>
-<li><b>點格子</b>：手動選組別或人，按「確定」就填好；需要固定時按「確定並鎖定」，自動排才不會動它。選人時上方有「※飯食組長／◎飯食小幫手／飯食點名者」按鈕可以直接挑；所有人都會列出來，有違規的紅字寫原因，選了會再問你。勾「這格純寫名字」可以直接寫個人名字。</li>
+<li><b>點格子</b>：手動選組別或人，按「確定」就填好；需要固定時按「確定並鎖定」，自動排才不會動它。選人時上方有「※飯食組長／◎飯食點名者」按鈕可以直接挑；所有人都會列出來，有違規的紅字寫原因，選了會再問你。勾「這格純寫名字」可以直接寫個人名字。</li>
 <li><b>清除未鎖定的格子／全部解鎖</b>：重排前清空或解除鎖定。</li>
 <li><b>組別表點名字</b>：標記<b>隔離</b>（紅）或<b>請假</b>（黃），可選哪幾天、哪些時段；藍底＝樓長。最下列顯示各組可用人數。</li>
 <li><b>下方檢查清單</b>：紅字是一定要改的問題，點一下會跳到那一格。</li>
@@ -1946,10 +1946,10 @@ const HELP={
  groups:['輔訓分組',`飯食分組和各組職務。
 <ul><li><b>名單階段</b>：第一／二／三階段各自有分組和職務，切換後排表就用那個階段。</li>
 <li><b>每週時段表</b>：調整這週的飯食、幫廚、招待時段，飯食和招待下面可以寫一行備註，會印在表下面。</li>
-<li><b>各組職務一覽</b>：飯食組長（※弟兄）、飯食小幫手（◎姊妹）、飯食點名，以及各生活組的手機點名、上課點名、收作業、成績登記。同一人兼兩種會問你確不確定。<b>自動補上空白的職務</b>、<b>列印職務表</b>。</li>
+<li><b>各組職務一覽</b>：飯食組長（※弟兄）、飯食點名者（◎姊妹），以及各生活組的手機點名、上課點名、收作業、成績登記。同一人兼兩種會問你確不確定。<b>自動補上空白的職務</b>、<b>列印職務表</b>。</li>
 <li><b>＋ 增加組別／－ 減少組別／自動平均分組</b>：調整組數、平均男女和樓長。</li>
 <li><b>特殊</b>：把某組設成專項組學員的特殊組別。</li>
-<li>每個人旁邊的選單可以直接換組。※ 組長、◎ 小幫手排在該組弟兄、姊妹的第一行。</li></ul>`],
+<li>每個人旁邊的選單可以直接換組。※ 組長、◎ 點名者排在該組弟兄、姊妹的第一行。</li></ul>`],
  hist:['服事紀錄',`每個人這學期招待、幫廚的累計次數，用來檢查有沒有排得不平均。`],
  post:['貼表輪值',`行政組每週誰負責張貼表單和公布組別。
 <ul><li>先填<b>學期週次</b>和<b>行政組成員</b>（用頓號分開）。</li>
@@ -1998,9 +1998,9 @@ function openPicker(key,banner,done){
   PK={key,t,d,i,cap:nmode?99:cap,cap0:cap,names:nmode,sel:curv.slice(),banner,done,time:(w.cellTime||{})[key]||'',rf:''};
   $('#modal').classList.remove('hidden');renderPicker();
 }
-const RF={ld:['ldM'],hp:['ldF'],meal:['meal']},RF_TXT={ld:'※ 飯食組長',hp:'◎ 飯食小幫手',meal:'飯食點名者'};
+const RF={ld:['ldM'],hp:['ldF']},RF_TXT={ld:'※ 飯食組長',hp:'◎ 飯食點名者'};
 function roleHolders(kind){const r=curRoles(),ks=RF[kind]||[],out=new Set();for(const g of groups())for(const k of ks){const id=r[g]&&r[g][k];if(id)out.add(id);}return out;}
-const roleTag=id=>{const t=rolesOf(id).filter(k=>GK.includes(k)).map(k=>k==='ldM'?'※組長':k==='ldF'?'◎小幫手':'飯點');return t.length?'（'+t.join('・')+'）':'';};
+const roleTag=id=>{const t=rolesOf(id).filter(k=>GK.includes(k)).map(k=>k==='ldM'?'※組長':k==='ldF'?'◎點名者':'');return t.length?'（'+t.join('・')+'）':'';};
 function candidatesFor(w,c,t,d,i,sel){
   const base={meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)};let cands=[],title='';
   if(t==='m'&&PK&&PK.names){
@@ -2028,7 +2028,7 @@ function renderPicker(){
   const person=t!=='m'||PK.names;
   if(person&&PK.rf){const hs=roleHolders(PK.rf);cands=cands.filter(x=>hs.has(x.v)||sel.includes(x.v));}
   const nBad=cands.filter(x=>x.iss.length).length;
-  const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp],['meal',RF_TXT.meal]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
+  const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
   const st=$('#mList').scrollTop;
   $('#mHead').innerHTML=esc(title+(PK.names?'':`（${cap}${t==='m'?'組':'位'}）`)+(w.locks[PK.key]?'　🔒':''))+chips+`<div style="font-size:12px;font-weight:400;color:#777;margin-top:4px">${PK.names?'可選任何人':`共 ${cands.length} 位，<span style="color:#c01818">${nBad} 位有違規（紅色，列出原因）</span>；選了有違規的會再問你確不確定`}</div>`+(PK.banner?`<div style="margin-top:6px;font-weight:400;font-size:13px;color:#a01010;background:#fff0f0;padding:6px 8px;border-radius:6px">${esc(PK.banner)}</div>`:'');
   $('#mList').innerHTML=cands.map(x=>`<div class="cand ${sel.includes(x.v)?'sel':''} ${x.iss.length?'bad':''}" data-act="cand" data-v="${x.v}"><input type="checkbox" ${sel.includes(x.v)?'checked':''} tabindex="-1"><span class="nm">${esc(x.label)}</span><span class="iss">${esc(x.info)}${x.iss.length?'<br>'+x.iss.map(y=>`<span class="e">✗ ${esc(y.msg)}</span>`).join('　'):'　<span style="color:#2a8a3e">✓ 符合</span>'}</span></div>`).join('');
