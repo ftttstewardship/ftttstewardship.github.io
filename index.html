@@ -214,7 +214,7 @@ table.sg .stm{font-size:11px;color:#333}
   </div>
 </section>
 <section class="tab" id="tab-print">
-  <div class="bar noprint"><button class="b primary" data-act="print">列印 / 存成 PDF</button><button class="b" data-act="dlPrint" id="dlPrintBtn" style="display:none">下載列印用檔案</button><span style="color:#777">紅字＝標記公告後又修改過的格子</span></div>
+  <div class="bar noprint"><button class="b primary" data-act="print" data-kind="main">列印輪值表</button><button class="b primary" data-act="print" data-kind="kit">列印幫廚簽到表</button><button class="b" data-act="print" data-kind="all">兩張都列印</button><button class="b" data-act="dlPrint" id="dlPrintBtn" style="display:none">下載列印用檔案</button><span style="color:#777">紅字＝標記公告後又修改過的格子</span></div>
   <div class="sheetwrap"><div id="printSheet"></div></div>
 </section>
 <section class="tab noprint" id="tab-lookup">
@@ -486,9 +486,11 @@ async function fbPush(){
 }
 const ask=msg=>confirmBox(esc(msg),[['ok','確定'],['no','取消']]).then(v=>v==='ok');
 const note=msg=>confirmBox(esc(msg),[['ok','好']]);
-function printDoc(){
-  const css=document.querySelector('style').textContent;
-  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${esc(S.settings.title)}輪值表 ${ymd(cur().start)}</title><style>${css}\nbody{background:#fff}</style></head><body><div class="sheetwrap" style="box-shadow:none">${sheetHTML(cur(),false,null)}${signSheetHTML(cur())}</div><script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
+function printDoc(kind){
+  kind=kind||'all';const css=document.querySelector('style').textContent;
+  const body=kind==='kit'?signSheetHTML(cur()).replace('class="sign"','class="sign" style="break-before:auto;page-break-before:auto;border-top:none;margin-top:0"'):kind==='main'?sheetHTML(cur(),false,null):sheetHTML(cur(),false,null)+signSheetHTML(cur());
+  const nm=kind==='kit'?'幫廚簽到表':'輪值表';
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${esc(S.settings.title)}${nm} ${ymd(cur().start)}</title><style>${css}\nbody{background:#fff}</style></head><body><div class="sheetwrap" style="box-shadow:none">${body}</div><script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 const cur=()=>S.weeks.find(w=>w.start===S.current)||S.weeks[S.weeks.length-1];
 const weekAt=(start,off)=>S.weeks.find(w=>w.start===addDays(start,off));
@@ -1117,7 +1119,7 @@ function renderHist(){
   $('#hsSum').innerHTML=`<div style="margin-bottom:6px">${nBad?`<b style="color:#c01818">有 ${nBad} 人違反排表原則</b>`:'<b style="color:#2a8a3e">✓ 沒有違反</b>'}　<span style="color:#777;font-size:12px">平均次數：弟兄招待 ${avg.Mh.toFixed(1)}、姊妹招待 ${avg.Fh.toFixed(1)}、弟兄幫廚 ${avg.Mk.toFixed(1)}、姊妹幫廚 ${avg.Fk.toFixed(1)}（不含樓長、身體不適）</span></div>`;
   $('#hsBody').innerHTML=`<table class="hst"><tr><th>組／姓名</th>${type!=='k'?'<th>招待</th><th>招待日期</th>':''}${type!=='h'?'<th>幫廚</th><th>幫廚日期</th>':''}</tr>${rows||`<tr><td colspan="5" style="color:#888">${onlyBad?'沒有違反的人':'沒有資料'}</td></tr>`}</table>`;
 }
-function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+signSheetHTML(cur());}
+function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+'<div class="noprint" style="margin:28px 0 0;padding:8px 12px;background:#2f3a4a;color:#fff;border-radius:8px;font-weight:600">第 2 張：幫廚簽到輪值表（按上方「列印幫廚簽到表」可以單獨列印）</div>'+signSheetHTML(cur()).replace('class="sign"','class="sign" style="border-top:none;margin-top:8px"');}
 function renderRoster(){
   const h=histFor({start:'9999-12-31'});const G=groups();
   const rows=S.members.slice().sort((a,b)=>a.group.localeCompare(b.group)||(a.gender===b.gender?0:a.gender==='M'?-1:1));
@@ -1316,7 +1318,7 @@ function act(a,el){
    case 'grpAuto':grpAuto();break;
    case 'grpSp':grpSp(el.dataset.g);break;
    case 'prevClose':$('#prevModal').classList.add('hidden');break;
-   case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc());win.document.close();}else{try{window.print();}catch(e){}}break;}
+   case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc(el.dataset.kind));win.document.close();}else{try{window.print();}catch(e){}}break;}
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
    case 'import':$('#importFile').click();break;
    case 'reset':ask('重設會清掉所有排表和名單修改，回到初始資料。確定？（建議先匯出備份）').then(y=>{if(!y)return;S=seed();migrate();save();renderAll();renderSettings();});break;
