@@ -237,6 +237,8 @@ table.sg td.ex{font-size:12px;text-align:left;padding:0 2px;line-height:1.3;vert
 table.sg .sl{display:flex;justify-content:space-between;padding:0 6px;font-size:14px;line-height:2.4}
 table.sg .stm{font-size:11px;color:#333}
 @page{size:A4;margin:8mm}
+#printOnly{display:none}
+@media print{body.printing>*:not(#printOnly){display:none!important}body.printing #printOnly{display:block!important}}
 @media print{
   body{background:#fff}
   .noprint{display:none!important}
@@ -1644,7 +1646,18 @@ function ptPrintDoc(){
   let t='';for(let i=0;i<ws.length;i+=7){const ch=ws.slice(i,i+7);t+=`<table class="pt"><tr><th class="h">週次</th>${ch.map(n=>`<th>W${n}<div class="dt">${md(addDays(p.w1,(n-1)*7))}～${md(addDays(p.w1,(n-1)*7+6))}</div></th>`).join('')}</tr><tr><th class="h">貼表</th>${ch.map(n=>`<td>${esc(sp(n)[0]||'')}</td>`).join('')}</tr><tr><th class="h">公布</th>${ch.map(n=>`<td>${esc(sp(n)[1]||'')}</td>`).join('')}</tr></table>`;}
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center;margin-bottom:4px">張貼表單及公布組別表</h3><div style="text-align:center;color:#a01010;font-weight:700;margin-bottom:10px">（提醒公布的姊妹週一早上需要補充招待室的各項資料，至少都要5張以上）</div>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
-const openPrint=html=>{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(html);win.document.close();}else{try{window.print();}catch(e){}}};
+// 直接在本頁列印（不開新視窗）：手機、平板、主畫面 App 都會跳出列印畫面
+function openPrint(html){
+  const d=new DOMParser().parseFromString(html,'text/html');const css=document.querySelector('style').textContent;
+  const extra=[...d.querySelectorAll('style')].map(x=>x.textContent.replace(css,'')).join('\n');
+  d.querySelectorAll('script').forEach(x=>x.remove());
+  let box=document.getElementById('printOnly');if(!box){box=document.createElement('div');box.id='printOnly';document.body.appendChild(box);}
+  box.innerHTML=`<style>@media print{${extra}}</style>`+d.body.innerHTML;
+  const t0=document.title;document.title=d.title||t0;document.body.classList.add('printing');
+  const done=()=>{document.body.classList.remove('printing');box.innerHTML='';document.title=t0;window.removeEventListener('afterprint',done);};
+  window.addEventListener('afterprint',done);
+  try{window.print();}catch(e){done();note('這台裝置沒辦法直接列印，請改用電腦，或按「下載列印用檔案」。');}
+}
 function renderPrint(){$('#printSheet').innerHTML=sheetHTML(cur(),false,null)+'<div class="noprint" style="margin:28px 0 0;padding:8px 12px;background:#2f3a4a;color:#fff;border-radius:8px;font-weight:600">第 2 張：幫廚簽到輪值表（按上方「列印幫廚簽到表」可以單獨列印）</div>'+signSheetHTML(cur()).replace('class="sign"','class="sign" style="border-top:none;margin-top:8px"');}
 /* ---- 匯入 Excel 名單（不需外部套件：直接解壓 .xlsx） ---- */
 async function unzip(buf){
@@ -2207,7 +2220,7 @@ function act(a,el){
    case 'roleAuto':ask('自動補上空白的職務？（已選的不會改；會盡量避免點名／收作業和飯食職務重疊）').then(y=>{if(!y)return;const n=roleAuto();$('#roleCard').open=true;note(n?`已補上 ${n} 個職務，請檢查。`:'沒有空白的職務。');});break;
    case 'rolePrint':openPrint(rolePrintDoc());break;
    case 'prevClose':$('#prevModal').classList.add('hidden');break;
-   case 'print':{let win=null;try{win=window.open('','_blank');}catch(e){}if(win){win.document.write(printDoc(el.dataset.kind));win.document.close();}else{try{window.print();}catch(e){}}break;}
+   case 'print':openPrint(printDoc(el.dataset.kind));break;
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
    case 'import':$('#importFile').click();break;
    case 'xlImport':$('#xlFile').click();break;
