@@ -335,7 +335,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
     <button class="b primary" data-act="xlImport">📄 匯入名單檔（可多選）</button>
     <button class="b" data-act="xlTemplate">下載 Excel 範本</button>
-    <span style="color:#777">可一次選多個檔（分組表、鄰近開展、家住雙北、期別名單…），會自己辨認內容。藍底＝樓長（實習／正式）。改完自動儲存。</span>
+    <span style="color:#777">可一次選多個檔，一個檔有好幾個分頁也可以（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別名單…），每個分頁會自己辨認內容。飯食分組名字前加 ※（弟兄組長）●（姊妹組長）會自動設成組長。藍底＝樓長（實習／正式）。改完自動儲存。</span>
   </div>
   <div id="rosterBody"></div>
 </section>
@@ -1615,7 +1615,7 @@ async function unzip(buf){
     if(dv.getUint32(o,true)!==0x02014b50)break;
     const meth=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),nl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
     const name=new TextDecoder().decode(u.subarray(o+46,o+46+nl));o+=46+nl+xl+cl;
-    if(!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml|workbook\.xml)$/.test(name))continue;
+    if(!/^xl\/(sharedStrings\.xml|worksheets\/sheet\d+\.xml|workbook\.xml|_rels\/workbook\.xml\.rels)$/.test(name))continue;
     const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const data=u.slice(ds,ds+cs);
     out[name]=meth===0?new TextDecoder().decode(data):await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
   }
@@ -1625,13 +1625,16 @@ async function xlsxSheets(buf){
   const z=await unzip(buf);const P=x=>new DOMParser().parseFromString(x,'application/xml');
   const ss=z['xl/sharedStrings.xml']?[...P(z['xl/sharedStrings.xml']).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
   const col=r=>{let c=0;for(const ch of r.replace(/\d+/g,''))c=c*26+ch.charCodeAt(0)-64;return c-1;};
-  return Object.keys(z).filter(k=>k.includes('worksheets/')).sort((a,b)=>+a.match(/(\d+)\.xml/)[1]-+b.match(/(\d+)\.xml/)[1]).map(k=>{
+  let order=[];try{const rel={};for(const r of P(z['xl/_rels/workbook.xml.rels']).getElementsByTagName('Relationship'))rel[r.getAttribute('Id')]='xl/'+r.getAttribute('Target').replace(/^\/?xl\//,'').replace(/^\//,'');
+    for(const sh of P(z['xl/workbook.xml']).getElementsByTagName('sheet')){const id=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');if(rel[id]&&z[rel[id]]&&sh.getAttribute('state')!=='hidden'&&sh.getAttribute('state')!=='veryHidden')order.push([rel[id],sh.getAttribute('name')||'']);}}catch(e){order=[];}
+  if(!order.length)order=Object.keys(z).filter(k=>k.includes('worksheets/')).sort((a,b)=>+a.match(/(\d+)\.xml/)[1]-+b.match(/(\d+)\.xml/)[1]).map(k=>[k,'']);
+  return order.map(([k,nm])=>{
     const rows=[];for(const r of P(z[k]).getElementsByTagName('row')){const row=[];
       for(const c of r.getElementsByTagName('c')){const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val='';
         if(t==='s')val=v?ss[+v.textContent]||'':'';else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else val=v?v.textContent:'';
         row[col(c.getAttribute('r')||'A')]=String(val).trim();}
       rows.push([...row].map(x=>x||''));}
-    return rows;});
+    rows.sheet=nm;return rows;});
 }
 function csvRows(t){const rows=[];let row=[],f='',q=false;t=t.replace(/^﻿/,'');
   for(let i=0;i<t.length;i++){const ch=t[i];
@@ -1704,22 +1707,66 @@ function parseTables(rows,fname,out){
 const sidCode=id=>{const x=String(id||'').match(/^(\d{2})([SF])/i);return x?(+x[1])*2+(x[2].toUpperCase()==='F'?1:0):-1;};
 function termsFromId(){const top=Math.max(-1,...S.members.map(m=>sidCode(m.sid)));if(top<0)return;
   S.members.forEach(m=>{const c=sidCode(m.sid);if(c<0)return;m.term=c===top?'1':c===top-1?'2':'';});}
+// A–L 飯食分組表：一列有好幾個「A組、B組…」標題，名字列在各組底下；或每列開頭是「A組」、後面接名字
+const GH=v=>{const x=nk(v).toUpperCase().match(/^(?:飯食|輔訓)?(?:第)?([A-Z])組?(?:[(（].*)?$/);return x?x[1]:'';};
+const GEN_W=v=>{v=nk(v);return /^(弟兄|兄|男)$/.test(v)?'M':/^(姊妹|姐妹|姊|姐|女)$/.test(v)?'F':'';};
+const NOT_NAME=/^(姓名|名字|學號|性別|組長|組員|人數|合計|小計|總計|共|備註|飯食|輔訓|分組|組別|期別)$/;
+function alName(v){let t=String(v||'').normalize('NFKC').replace(/[\s　]/g,'');if(!t)return null;let lead='';
+  if(/^[※]/.test(t)){lead='M';t=t.slice(1);}else if(/^[●]/.test(t)){lead='F';t=t.slice(1);}
+  const tl=t.match(/^(.+?)[(（](組長|※|●)[)）]$/);if(tl){t=tl[1];lead=lead||'?';}
+  t=t.replace(/[*#@◎○△☆★]+$/,'');
+  if(!t||ID_RE.test(t)||GH(t)||GEN_W(t)||NOT_NAME.test(t)||/\d/.test(t)||t.length>12||t.length<2)return null;
+  if(!/^[\u3400-\u9fff\uf900-\ufaff·．.A-Za-z'\-]+$/.test(t))return null;
+  return {name:t,lead};}
+const isGrpHead=r=>{const L=r.map(GH).filter(Boolean);return L.length>=3&&new Set(L).size===L.length;};
+function parseAL(rows,out){
+  let found=0;const rec=(name,g,gen,sid,lead)=>{const p={name,group:g,src:'grp'};if(gen)p.gender=gen;if(sid)p.sid=sid;if(lead)p.lead=lead==='?'?(gen||'?'):lead;out.push(p);found++;};
+  const heads=rows.map((r,i)=>isGrpHead(r||[])?i:-1).filter(i=>i>=0);
+  if(heads.length){
+    heads.forEach((hi,hk)=>{const hr=rows[hi];const hs=[];hr.forEach((c,j)=>{const g=GH(c);if(g)hs.push({j,g});});
+      const stop=hk+1<heads.length?heads[hk+1]:rows.length;
+      const span=hs.length>1?Math.min(...hs.slice(1).map((h,k)=>h.j-hs[k].j)):3;
+      hs.forEach((h,k)=>{const end=k+1<hs.length?hs[k+1].j:h.j+span;let gen='';const colGen={};
+        for(let i=hi+1;i<stop;i++){const cells=(rows[i]||[]).slice(h.j,end);if(!cells.some(c=>nk(c)))continue;
+          const gw=cells.map(GEN_W);const named=cells.map(alName);
+          if(gw.some(Boolean)&&!named.some(Boolean)){if(gw.filter(Boolean).length>1)gw.forEach((x,c)=>{if(x)colGen[c]=x;});else gen=gw.find(Boolean);continue;}
+          const idc=cells.findIndex(c=>ID_RE.test(nk(c)));const rowGen=gw.find(Boolean)||'';const ns=named.map((x,c)=>x&&{...x,c}).filter(Boolean);
+          ns.forEach(x=>rec(x.name,h.g,colGen[x.c]||rowGen||gen,ns.length===1&&idc>=0?nk(cells[idc]).toUpperCase():'',x.lead));}
+      });});
+    return found;}
+  let gen='';
+  for(const r of rows){const cells=(r||[]).map(c=>c||'');const ne=cells.filter(c=>nk(c));if(!ne.length)continue;
+    if(ne.length===1&&GEN_W(ne[0])){gen=GEN_W(ne[0]);continue;}
+    const fi=cells.findIndex(c=>nk(c));const g=GH(cells[fi]);if(!g)continue;
+    let rg=gen;const ns=[];cells.slice(fi+1).forEach(c=>{const w=GEN_W(c);if(w){rg=w;return;}const x=alName(c);if(x)ns.push({...x,gen:rg});});
+    if(ns.length>=2)ns.forEach(x=>rec(x.name,g,x.gen,'',x.lead));}
+  return found;}
+const GENERIC_SHEET=/^(工作表|sheet|頁|分頁)\s*\d*$/i;
 async function readSheets(f){
   const buf=await f.arrayBuffer(),u=new Uint8Array(buf);
   if(u[0]===0x50&&u[1]===0x4b)return await xlsxSheets(buf);
   if(u[0]===0xD0&&u[1]===0xCF)throw new Error('xls');
   let t=new TextDecoder('utf-8').decode(buf);if(t.includes('�'))t=new TextDecoder('big5').decode(buf);
-  if(/<table/i.test(t)){const d=new DOMParser().parseFromString(t,'text/html');return [...d.querySelectorAll('table')].map(tb=>[...tb.rows].map(r=>[...r.cells].map(c=>c.textContent.trim())));}
+  if(/<table/i.test(t)){const d=new DOMParser().parseFromString(t,'text/html');return [...d.querySelectorAll('table')].map(tb=>{const rows=[...tb.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()));rows.sheet=(tb.caption&&tb.caption.textContent.trim())||'';return rows;});}
   return [csvRows(t)];
 }
-const KIND_TXT={life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
+const KIND_TXT={grp:'A–L 飯食分組名單',life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
 async function xlImport(files){
   files=[...files];const recs=[],info={skipped:[]},fileRes=[];
   for(const f of files){
     let sheets;try{sheets=await readSheets(f);}catch(x){fileRes.push(`<span style="color:#c01818">${esc(f.name)}：${x.message==='xls'?'舊版 .xls 讀不到，請在 Excel「另存新檔」成 .xlsx':'讀不到這個檔案'}</span>`);continue;}
-    const lg=legendOf(sheets);let n=0;const kinds=new Set();
-    for(const rows of sheets){const before=recs.length;const g=parseGrid(rows,lg,recs,info);if(g){n+=g;kinds.add('life');continue;}const t=parseTables(rows,f.name.replace(/\.[^.]+$/,''),recs);n+=t.found;t.kinds.forEach(k=>kinds.add(k));}
-    fileRes.push(n?`<b>${esc(f.name)}</b>：${[...kinds].map(k=>KIND_TXT[k]).join('＋')}，${n} 位`:`<span style="color:#c01818">${esc(f.name)}：看不出名單（要有「姓名」欄，或「第一組」這種分組表）</span>`);
+    const lg=legendOf(sheets),fn=f.name.replace(/\.[^.]+$/,'');const parts=[];
+    for(const rows of sheets){const sn=String(rows.sheet||'').trim(),useName=sn&&!GENERIC_SHEET.test(sn);const ctx=useName?sn:fn;let n=0;const kinds=new Set();
+      if(!rows.some(r=>(r||[]).some(c=>nk(c))))continue;
+      const g=parseGrid(rows,lg,recs,info);
+      if(g){n=g;kinds.add('life');}
+      else if(rows.some(r=>isGrpHead(r||[]))){n=parseAL(rows,recs);if(n)kinds.add('grp');}
+      if(!n){const t=parseTables(rows,ctx+(useName?' '+fn:''),recs);n=t.found;t.kinds.forEach(k=>kinds.add(k));}
+      if(!n){n=parseAL(rows,recs);if(n)kinds.add('grp');}
+      parts.push({sn:useName?sn:'',n,kinds});}
+    const many=parts.length>1;
+    if(!parts.some(p=>p.n))fileRes.push(`<span style="color:#c01818">${esc(f.name)}：看不出名單（要有「姓名」欄、「第一組」生活組表，或「A組、B組…」飯食分組表）</span>`);
+    else fileRes.push(`<b>${esc(f.name)}</b>`+(many?'<br>'+parts.map((p,i)=>`　└ 分頁「${esc(p.sn||'第'+(i+1)+'頁')}」：${p.n?[...p.kinds].map(k=>KIND_TXT[k]).join('＋')+'，'+p.n+' 位':'<span style="color:#999">沒有名單，略過</span>'}`).join('<br>'):`：${[...parts[0].kinds].map(k=>KIND_TXT[k]).join('＋')}，${parts[0].n} 位`));
   }
   {const code=id=>{const x=String(id||'').match(/^(\d{2})([SF])/i);return x?(+x[1])*2+(x[2].toUpperCase()==='F'?1:0):-1;};
    const top=Math.max(-1,...recs.map(r=>code(r.sid)));
@@ -1728,11 +1775,14 @@ async function xlImport(files){
   // 合併同一人
   const P=new Map();
   for(const r of recs){const k=nk(r.name);const p=P.get(k)||{roles:[]};
-    for(const [a,v] of Object.entries(r)){if(['src','kind','role'].includes(a)||v===''||v===undefined)continue;if(a==='name'&&p.name&&r.src!=='life')continue;p[a]=v;}
+    for(const [a,v] of Object.entries(r)){if(['src','kind','role','lead'].includes(a)||v===''||v===undefined)continue;if(a==='name'&&p.name&&r.src!=='life')continue;p[a]=v;}
     if(r.role)p.roles.push({u:'生'+r.life,k:r.role});
-    p.addable=p.addable||r.src==='life'||r.kind==='roster';P.set(k,p);}
+    if(r.lead)p.lead=r.lead;if(r.src==='grp')p.inGrp=true;
+    p.addable=p.addable||r.src==='life'||r.src==='grp'||r.kind==='roster';P.set(k,p);}
   const people=[...P.values()];
-  const hasLife=recs.some(r=>r.src==='life');
+  const hasLife=recs.some(r=>r.src==='life'),hasGrp=recs.some(r=>r.src==='grp');
+  const GL=[...new Set(people.filter(p=>p.inGrp).map(p=>p.group))].sort();
+  for(const p of people)if(p.lead==='?'&&p.gender)p.lead=p.gender;
   const byKey=new Map(S.members.map(m=>[nk(m.name),m]));
   const upd=people.filter(p=>byKey.has(nk(p.name))),add=people.filter(p=>!byKey.has(nk(p.name))&&p.addable),miss=people.filter(p=>!byKey.has(nk(p.name))&&!p.addable);
   const fullKeys=new Set(people.filter(p=>p.addable).map(p=>nk(p.name)));
@@ -1742,24 +1792,32 @@ async function xlImport(files){
   const nRoles=people.reduce((a,p)=>a+p.roles.length,0);
   let html=`<div style="font-size:14px">${fileRes.join('<br>')}</div><hr style="border:none;border-top:1px solid #eee">
     新加入 <b>${add.length}</b> 位、更新資料 <b>${upd.length}</b> 位${gone.length?`、目前名單有 <b>${gone.length}</b> 位不在分組表裡`:''}。
+    ${GL.length?`<br>飯食分組：${GL.map(g=>`${g}組 ${people.filter(p=>p.inGrp&&p.group===g).length}人`).join('、')}${people.some(p=>p.inGrp&&p.lead)?`；組長 ${people.filter(p=>p.inGrp&&p.lead).length} 位`:''}`:''}
     ${L.length?`<br>生活組：${L.map(n=>`第${CNN(n)}組 ${people.filter(p=>+p.life===n).length}人`).join('、')}${nRoles?`；職務 ${nRoles} 個（手機點名、上課點名、收作業、成績登記）`:''}`:''}
     ${miss.length?`<div style="color:#c01818;font-size:13px;margin-top:6px">名單裡找不到，先略過：${miss.map(p=>esc(p.name)).join('、')}${hasLife?'':'<br>（請一起選分組表，或先匯入分組表）'}</div>`:''}
     ${info.skipped.length?`<div style="color:#777;font-size:13px;margin-top:4px">沒有學號、沒匯入：${info.skipped.map(esc).join('、')}</div>`:''}
     ${noG.length?`<div style="color:#c01818;font-size:13px;margin-top:4px">沒有性別（先當姊妹，請在名單改）：${noG.map(p=>esc(p.name)).join('、')}</div>`:''}`;
   let stage=0;
-  if(hasLife){const t=STG();
-    stage=+(await confirmBox(html+`<div style="margin-top:10px"><b>這是哪個階段的分組？</b>（生活組和職務會記在那個階段）</div>`,[['3','第三階段'],['2','第二階段'],['1','第一階段'],['0','取消']]));
+  if(hasLife||hasGrp){const t=STG();
+    stage=+(await confirmBox(html+`<div style="margin-top:10px"><b>這是哪個階段的分組？</b>（${[hasGrp&&'飯食分組、組長',hasLife&&'生活組和職務'].filter(Boolean).join('、')}會記在那個階段）</div>`,[['3','第三階段'],['2','第二階段'],['1','第一階段'],['0','取消']]));
     if(!stage)return;}
   const btn=[['merge',gone.length?'匯入（保留不在表裡的人）':'匯入']];if(gone.length)btn.push(['replace',`匯入並移除那 ${gone.length} 位`]);btn.push(['no','取消']);
   const a=await confirmBox(html+(stage?`<div style="margin-top:8px">匯入到 <b>第${STN[stage-1]}階段</b>。</div>`:''),btn);if(a!=='merge'&&a!=='replace')return;
   if(a==='replace'&&await confirmBox(`確定移除：${gone.slice(0,20).map(m=>esc(m.name)).join('、')}${gone.length>20?'…':''}？<br><span style="font-size:13px;color:#777">以前的排表裡他們會顯示為「(已刪除)」。</span>`,[['ok','確定移除'],['no','不要移除']])!=='ok')return;
   if(stage&&stage!==STG().cur)stgSwitch(stage,'copy');
   let n=0;const base={group:'',leader:false,floor:0,term:'',married:false,field:'',far:false,tpe:false,home:'',team:'',hall:'',sick:false,note:'',life:'',lifeSub:''};
-  for(const p of people){let m=byKey.get(nk(p.name));const d={...p};delete d.roles;delete d.addable;
+  for(const p of people){let m=byKey.get(nk(p.name));const d={...p};delete d.roles;delete d.addable;delete d.lead;delete d.inGrp;
     if(m){delete d.name;Object.assign(m,d);}
     else if(p.addable){m={id:'m'+Date.now().toString(36)+(n++),...base,gender:p.gender||'F',...d};S.members.push(m);byKey.set(nk(p.name),m);}
     p.m=m;}
   if(a==='replace'){const ids=new Set(gone.map(m=>m.id));S.members=S.members.filter(m=>!ids.has(m.id));}
+  if(hasGrp){const inG=new Set(people.filter(p=>p.inGrp&&p.m).map(p=>p.m.id));
+    S.members.forEach(m=>{if(!inG.has(m.id))m.group='';});
+    const keep=(S.settings.groups||[]).filter(g=>!GL.includes(g)&&S.members.some(m=>m.group===g));setGroups([...GL,...keep]);
+    const r=curRoles(),anyLead=people.some(p=>p.inGrp&&p.lead);
+    if(anyLead)GL.forEach(g=>{r[g]=r[g]||{};r[g].ldM='';r[g].ldF='';});
+    people.forEach(p=>{if(!p.inGrp||!p.m||!p.lead)return;const k=p.lead==='M'||(p.lead!=='F'&&p.m.gender==='M')?'ldM':'ldF';r[p.group]=r[p.group]||{};r[p.group][k]=p.m.id;});
+    const t=STG();t.s[t.cur].assign=Object.fromEntries(S.members.map(m=>[m.id,m.group]));}
   if(hasLife){S.members.forEach(m=>{if(!fullKeys.has(nk(m.name))||!P.get(nk(m.name)).life){m.life='';m.lifeSub='';}});
     const r=curRoles();L.forEach(x=>{r['生'+x]={};});
     people.forEach(p=>p.m&&p.roles.forEach(({u,k})=>{r[u]=r[u]||{};r[u][k]=p.m.id;}));}
