@@ -1526,6 +1526,10 @@ function parseTables(rows,fname,out){
     out.push(p);found++;
   }
   return {found,kinds};}
+// 期別依學號：最新一梯（例如 27S）＝一期，前一梯（26F）＝二期；名單每次匯入後全部重算
+const sidCode=id=>{const x=String(id||'').match(/^(\d{2})([SF])/i);return x?(+x[1])*2+(x[2].toUpperCase()==='F'?1:0):-1;};
+function termsFromId(){const top=Math.max(-1,...S.members.map(m=>sidCode(m.sid)));if(top<0)return;
+  S.members.forEach(m=>{const c=sidCode(m.sid);if(c<0)return;m.term=c===top?'1':c===top-1?'2':'';});}
 async function readSheets(f){
   const buf=await f.arrayBuffer(),u=new Uint8Array(buf);
   if(u[0]===0x50&&u[1]===0x4b)return await xlsxSheets(buf);
@@ -1585,7 +1589,7 @@ async function xlImport(files){
   if(hasLife){S.members.forEach(m=>{if(!fullKeys.has(nk(m.name))||!P.get(nk(m.name)).life){m.life='';m.lifeSub='';}});
     const r=curRoles();L.forEach(x=>{r['生'+x]={};});
     people.forEach(p=>p.m&&p.roles.forEach(({u,k})=>{r[u]=r[u]||{};r[u][k]=p.m.id;}));}
-  reindex();pruneRoles();syncLeaders();save();renderAll();renderRoster();
+  termsFromId();reindex();pruneRoles();syncLeaders();save();renderAll();renderRoster();
   note(`已匯入${stage?`（第${STN[stage-1]}階段）`:''}。新加入 ${add.length} 位、更新 ${upd.length} 位。請到下面核對。`);
 }
 function xlTemplate(){
