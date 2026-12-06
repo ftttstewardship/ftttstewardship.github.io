@@ -16,6 +16,11 @@
 <style>
 :root{--line:#222;--err:#d32020;--errbg:#ffd9d9;--ok:#2a8a3e;--bg:#f6f5f2;--card:#fff;--muted:#777;--accent:#3b5bdb}
 *{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html,body{overflow-x:hidden;max-width:100%}
+main{max-width:100vw}
+section.tab{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+header{flex-shrink:0}
 body{margin:0;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:#222;font-size:14px}
 header{background:#2f3a4a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;font-weight:600}
@@ -246,6 +251,7 @@ table.sg .stm{font-size:11px;color:#333}
   main{padding:0}
   section.tab{display:none!important}
   section#tab-print{display:block!important}
+  section.tab{overflow:visible!important}html,body{overflow:visible!important}
   .sheetwrap{box-shadow:none;padding:0;overflow:visible}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
@@ -313,6 +319,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button class="b" data-act="grpAdd">＋ 增加組別</button>
     <button class="b" data-act="grpDel">－ 減少組別</button>
     <button class="b primary" data-act="grpAuto">自動平均分組</button>
+    <button class="b" data-act="grpSwapCopy">📋 複製組別對換</button>
     <span style="color:#777;font-size:12px">每個名字旁的選單可以直接改組別。點組名旁的「特殊」可以設定／取消特殊組別。</span>
   </div>
   <div id="grpWarn"></div>
@@ -436,6 +443,7 @@ function load(){try{S=JSON.parse(localStorage.getItem(LS_KEY));}catch(e){S=null;
   migrate();undoSnap=undoState();}
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo();}});
 function migrate(){
+  S.members.forEach(m=>{if(m.sick)m.sick=false;}); // 身體不適欄已移除，改用每週「隔離」
   // 本學期 7/27 那週是 W1（行政組確認）；之前不小心被改到的開始日期修回來，只修 2026 下半年的設定
   {const p=S.settings&&S.settings.post;if(p&&p.w1&&p.w1!=='2026-07-27'&&p.w1>'2026-07-01'&&p.w1<'2027-01-01'){const N=p.end?Math.floor(dayDiff(p.end,p.w1)/7)+1:0;p.w1='2026-07-27';if(N>0&&p.end<'2026-07-27')p.end='';migrateFix=true;}}
   S.members.forEach(m=>{if(m.floor==3)m.floor=0;});
@@ -596,10 +604,14 @@ function fbApply(){
   if(!S.weeks.length){S.weeks=[blankWeek(SEED_WEEK.start)];}
   S.current=S.weeks.some(w=>w.start===keep)?keep:S.weeks[S.weeks.length-1].start;
   migrate();undoSnap=undoState();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
-  if(JSON.stringify(fbDocs())!==before)renderAll();
+  if(JSON.stringify(fbDocs())!==before){const u=uiSnap();renderAll();uiRestore(u);}
   if(migrateFix){migrateFix=false;fbSchedule();}
   setSync('☁ 已和雲端同步');
 }
+function uiSnap(){return {y:window.scrollY,x:window.scrollX,sc:[...document.querySelectorAll('section.tab,.sheetwrap,.gwrap,.hbody,#rosterTbl,table')].filter(e=>e.scrollLeft||e.scrollTop).map(e=>[e.id||null,e.className,e,e.scrollLeft,e.scrollTop]),det:[...document.querySelectorAll('details')].map(d=>d.open)};}
+function uiRestore(u){const ds=[...document.querySelectorAll('details')];if(ds.length===u.det.length)ds.forEach((d,i)=>d.open=u.det[i]);
+  u.sc.forEach(([id,cl,e,l,t])=>{const el=e.isConnected?e:(id?document.getElementById(id):null);if(el){el.scrollLeft=l;el.scrollTop=t;}});
+  window.scrollTo(u.x,u.y);requestAnimationFrame(()=>window.scrollTo(u.x,u.y));}
 function fbSchedule(){if(!FB||!fbKey)return;fbDirty=true;setSync('☁ 儲存中…');clearTimeout(fbTimer);fbTimer=setTimeout(fbPush,1200);}
 // 合併別人同時的修改：只把「我這台改過的部分」寫上去，其他沿用雲端最新的（避免兩台同時存檔時互相蓋掉）
 const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -637,7 +649,7 @@ async function fbPush(){
         merged=remote?mergeCore(base,mine,remote):mine;
         t.set(ref,{data:JSON.stringify(merged),at:Date.now()});});
       const js=JSON.stringify(merged);fbLast['']=js;fbCore=js;
-      if(!jeq({settings:S.settings,members:S.members},merged)){S.settings=merged.settings;S.members=merged.members;reindex();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}renderAll();}
+      if(!jeq({settings:S.settings,members:S.members},merged)){S.settings=merged.settings;S.members=merged.members;reindex();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}if(idle()){const u=uiSnap();renderAll();uiRestore(u);}}
     }
     for(const [id,js] of Object.entries(docs)){if(id===''||fbLast[id]===js)continue;await fbRef(id).set({data:js,at:Date.now()});fbLast[id]=js;}
     for(const id of Object.keys(fbLast)){if(!(id in docs)){await fbRef(id).delete();delete fbLast[id];}}
@@ -741,6 +753,9 @@ const PER=['早上','中午／下午','晚上'];
 function absOf(w,id){const a=(w.absent||{})[id];return a&&a.t?a:null;}
 function absHits(a,d,p){if(!a)return false;if(a.days.length&&!a.days.includes(d))return false;return p===undefined||!a.pers.length||a.pers.includes(p);}
 function absTxt(a){return `${a.t==='sick'?'隔離':'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
+const flOfW=(w,m)=>w.fl&&S.weeks.length&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;
+// 飯食缺額：當週樓長＋當餐隔離／請假（同一人只算一次）
+function missIn(w,g,d,meal){return S.members.filter(m=>m.group===g&&(flOfW(w,m)==1||flOfW(w,m)==2||absHits(absOf(w,m.id),d,meal)));}
 function absIn(w,g,d,meal){return S.members.filter(m=>m.group===g&&absHits(absOf(w,m.id),d,meal));}
 const hostPer=s=>s<=1?0:s<=4?1:2;
 async function absentEdit(id){
@@ -783,6 +798,7 @@ function hostIssues(c,P,d,s,id){
   if(!c.groups.includes(m.group)) return [HARD('尚未分組')];
   const out=[];const w=c.w;const want=w.cfg.hostGender[d][s];const n=s+1;
   const rd=(w.cfg.flags.outreach&&d===3)?2:d; const sp=c.sp.includes(m.group);
+  const wkFree=(w.cfg.flags.grad||w.cfg.flags.call)&&(d===5||d===6); // 畢業聚會／呼召聚會週：週末不限開展地遠
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}`));
   {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD(a.t==='sick'?'當天隔離':'當天請假'));}
   if(m.sick) out.push(HARD('身體不適'));
@@ -803,7 +819,7 @@ function hostIssues(c,P,d,s,id){
   if(want==='F'){
     if(rd===0&&sp) out.push(HARD(`週一不排${c.spStr}組`));
     if((rd===0||rd===5||rd===6)&&n===1&&m.married) out.push(HARD('已婚姊妹不排#1'));
-    if((rd===5||rd===6)&&isFar(m)) out.push(HARD('開展地遠不排週末'));
+    if((rd===5||rd===6)&&isFar(m)&&!wkFree) out.push(HARD('開展地遠不排週末'));
     if(rd===2&&n===5&&isFar(m)) out.push(HARD('開展地遠不排週三#5'));
     if(rd===4&&(n===3||n===4)&&sp&&isOS(m)) out.push(HARD(`${c.spStr}開展組／呼牧組不排週五#3#4`));
     if(rd===4&&w.cfg.flags.prophesy&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
@@ -811,7 +827,7 @@ function hostIssues(c,P,d,s,id){
     if(n===4&&(P.meals[d-1]?.[1]?.includes(m.group)||P.meals[d+1]?.[1]?.includes(m.group)||P.kitchen[d-1]?.[0]?.includes(id)||P.kitchen[d+1]?.[0]?.includes(id))) out.push(SOFT('#4：前後一天有午餐服事，會連兩天不在午休'));
     if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){for(const oid of hostIds(P,6,ss)){if(oid===id)continue;const o=MID[oid];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}}
   }else{
-    if(isFar(m)&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||rd===5||rd===6)) out.push(HARD('開展地遠不排此時段'));
+    if(isFar(m)&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||((rd===5||rd===6)&&!wkFree))) out.push(HARD('開展地遠不排此時段'));
     if(m.married&&n===8&&(rd===4||rd===5||rd===6)) out.push(HARD('已婚弟兄不排#8'));
     if(n===8&&d<=3&&P.meals[d+1][0].includes(m.group)) out.push(HARD('#8：隔天早上組別有飯食服事'));
   }
@@ -1014,7 +1030,7 @@ function mealTable(w,o,r){
       if(nameCell(w,d,m)){const ms=nameIds(w,d,m).map(id=>MID[id]).filter(Boolean).sort(ldOrd),gone=nameIds(w,d,m).filter(id=>!MID[id]).length;const nm=x=>rMark(x.id)+esc(fmtName(x.name));const nb=ms.filter(x=>x.gender==='M').map(nm),ng=ms.filter(x=>x.gender!=='M').map(nm);if(gone)ng.push('(已刪除)');const ns=nb.length&&ng.length?[nb.join('　')+'<br>'+ng.join('　')]:[...nb,...ng];h+=o.td(key)+o.lock(key)+`<div class="nms">${ns.join('　')||(o.i?'<span class="ph">點選寫名字</span>':'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;continue;}
       if(cap===0&&!gs.length){h+='<td class="x"></td>';continue;}
       const badG=new Set((r&&r.list||[]).filter(x=>x.key===key).map(x=>(x.where.match(/ ([A-Z])組$/)||[])[1]).filter(Boolean));
-      h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>{const n=o.i?absIn(w,g,d,m).length:0;return `<span class="${badG.has(g)?'bad':''}">${g}${n?`<i class="ab">缺${n}</i>`:''}</span>`;}).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
+      h+=o.td(key)+o.lock(key)+`<div class="pair">${gs.map(g=>{const n=o.i?missIn(w,g,d,m).length:0;return `<span class="${badG.has(g)?'bad':''}">${g}${n?`<i class="ab">缺${n}</i>`:''}</span>`;}).join('')||(o.i?`<span class="ph">點選排入（${cap}組）</span>`:'')}</div>${note?`<div class="note">(${esc(note)})</div>`:''}</td>`;
     }
     h+='</tr>';
   }
@@ -1032,8 +1048,8 @@ function rosterTable(w,inter){
   let h=`<table class="t roster"><tr>${G.map(g=>`<th>${g}組</th>`).join('')}</tr>`;
   for(let i=0;i<maxM;i++) h+='<tr>'+col.map(x=>cell(x.M[i],'※')).join('')+'</tr>';
   for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'◎')).join('')+'</tr>';
-  if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return f==1||f==2;}).length;const ab=all.filter(m=>absOf(w,m.id)||m.sick).length;
-      return `<td>共${all.length}・樓長${fl}<br><b style="color:${ab?'#c01818':'#1d6b33'}">缺${ab}</b>・可${all.length-fl-ab}</td>`;}).join('')+'</tr></table>';}
+  if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return f==1||f==2;}).length;const ab=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return !(f==1||f==2)&&absOf(w,m.id);}).length;const ms=fl+ab;
+      return `<td>共${all.length}<br><b style="color:${ms?'#c01818':'#1d6b33'}">缺${ms}</b><span style="font-size:11px;color:#777">（樓長${fl}${ab?'、隔離／請假'+ab:''}）</span>・可${all.length-ms}</td>`;}).join('')+'</tr></table>';}
   else h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
   if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>隔離<span style="background:#ffe08a"></span>請假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適　<b>點名字可標記生病／請假</b>（小字＝哪幾天）；最下列：缺＝隔離請假，可＝扣掉樓長和缺席</div>';
   return h;
@@ -1066,7 +1082,7 @@ function hostTable(w,o){
       const g=w.cfg.hostGender[d][s],cls=[];
       if(d===0&&s<=3&&g==='F')cls.push('orange'); if(d>=5)cls.push('blue');
       const tm=(w.cellTime||{})[key]||w.cfg.hostTime[d][s],cap=hostCap(w);
-      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${m?rMark(id):''}${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
+      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
       h+=o.td(key,cls.join(' '))+o.lock(key)+(tm&&cap>1&&id?`<div class="hline" style="justify-content:center"><span class="tm">${esc(tm)}</span></div>`:'')+(id
         ?ids.map(line).join('')+(o.i&&ids.length<cap?`<span class="ph">需${genderTxt(g)}${cap-ids.length}位</span>`:'')
         :(o.i?`<span class="ph">${tm?esc(tm)+' ':''}${genderTxt(g)}${cap>1?'2位':''}</span>`:(tm?`<span class="tm">${esc(tm)}</span>`:'')))+'</td>';
@@ -1125,6 +1141,8 @@ function cfgHTML(w){
   for(let s=0;s<8;s++){h+=`<tr><th>#${s+1} ${HOST_TIMES[s]}</th>`;for(let d=0;d<7;d++)h+=`<td><input type="checkbox" data-cfg="hostOn.${d}.${s}" ${cfg.hostOn[d][s]?'checked':''}>${sel(`hostGender.${d}.${s}`,cfg.hostGender[d][s],[['F','姊'],['M','兄']])}<br><input type="text" style="width:70px" placeholder="特殊時間" data-cfg="hostTime.${d}.${s}" value="${esc(cfg.hostTime[d][s])}"></td>`;h+='</tr>';}
   h+=`</table><b>特殊時程</b><div style="margin:6px 0"><label><input type="checkbox" data-cfg="flags.outreach" ${cfg.flags.outreach?'checked':''}> 加強開展週（週四招待比照週三規則；週四無晚餐飯食、無下午幫廚）</label><br>
   <label><input type="checkbox" data-cfg="flags.prophesy" ${cfg.flags.prophesy?'checked':''}> 申言訓練週（週五姊妹#4#5避開三開、士林北投）</label><br>
+  <label><input type="checkbox" data-cfg="flags.grad" ${cfg.flags.grad?'checked':''}> 畢業聚會週（週六早上；週末招待不限開展地遠）</label><br>
+  <label><input type="checkbox" data-cfg="flags.call" ${cfg.flags.call?'checked':''}> 呼召聚會週（週六早上；週末招待不限開展地遠）</label><br>
   <label><input type="checkbox" data-cfg="flags.host2" ${cfg.flags.host2?'checked':''}> 招待每班 2 位（學期初用；兩位同性別、不同組，下一週會沿用，不需要時取消勾選）</label></div>
   <div style="font-size:12px;color:#777">探親假、家開日、呼召聚會、福音聚會、畢業聚會、長時間禱告、教師家交通：請直接在上面關掉或改時段，再手動指定人選。</div>`;
   return h;
@@ -1196,17 +1214,18 @@ function grpStats(G){
 function renderGroups(){
   if(pruneRoles())save();
   renderGW();renderStageBar();renderRoleSum();
-  const G=groups(),sp=special(),st=grpStats(G);
+  const G=groups(),sp=special(),st=grpStats(G);const rclIds=new Set(roomClash(G).flatMap(c=>c.ms.map(m=>m.id)));
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="專項組學員應在特殊組別"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="專項組學員應在特殊組別"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.room?` <span class="lb" style="${rclIds.has(m.id)?'outline:2px solid #e8590c;color:#8a4b00':''}">${esc(m.room)}</span>`:''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
   const sorted=S.members.slice().sort((a,b)=>(b.leader-a.leader)||(isFL(b)-isFL(a))||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
   const un=sorted.filter(m=>!G.includes(m.group));
   const wr=S.members.filter(m=>wrongPool(G,m)).length;
-  $('#grpWarn').innerHTML=wr?`<div style="background:#fff0f0;color:#a01010;padding:8px 12px;border-radius:8px;margin-bottom:8px">有 ${wr} 人放錯組（紅底）：專項組（書報、園藝、統計、開展、呼牧）的學員應在特殊組別 ${special().join('')}。可按「自動平均分組」→「只分未分組／放錯組的人」修正。</div>`:'';
+  const rcl=roomClash(G),nch=grpChanges().length;
+  $('#grpWarn').innerHTML=(rcl.length?`<div style="background:#fff4e0;color:#8a4b00;padding:8px 12px;border-radius:8px;margin-bottom:8px">同寢室在同一組 ${rcl.length} 處（橘框）：${rcl.map(c=>`${c.g}組 ${esc(c.room)}（${c.ms.map(m=>esc(m.name)).join('、')}）`).join('；')}。可按「自動平均分組」→「把同寢室的人分開」。</div>`:'')+(nch?`<div style="background:#eef3ff;color:#23408e;padding:6px 12px;border-radius:8px;margin-bottom:8px">和上次通知的分組相比，有 <b>${nch}</b> 人換組。按「📋 複製組別對換」可以直接複製貼到 LINE。</div>`:'')+(wr?`<div style="background:#fff0f0;color:#a01010;padding:8px 12px;border-radius:8px;margin-bottom:8px">有 ${wr} 人放錯組（紅底）：專項組（書報、園藝、統計、開展、呼牧）的學員應在特殊組別 ${special().join('')}。可按「自動平均分組」→「只分未分組／放錯組的人」修正。</div>`:'');
   if(un.length) h+=`<div class="gcol un"><h4>未分組</h4><div class="st">${un.length} 人，請分到各組或按「自動平均分組」</div>${list(un)}</div>`;
   for(const g of G){
     const x=st[g],teams=Object.entries(x.team).map(([t,n])=>`${t.replace('組','')}${n}`).join('、');
@@ -1335,13 +1354,13 @@ function rolePrintDoc(){
 }
 // 分組成本：同性別人數、樓長、組長、專項組都要平均
 function grpPlace(G,ms,base){
-  const cnt={},fl={},ld={},tm={};G.forEach(g=>{cnt[g]={M:0,F:0};fl[g]=0;ld[g]={M:0,F:0};tm[g]={};});
-  base.forEach(m=>{if(!cnt[m.group])return;cnt[m.group][m.gender]++;if(isFL(m))fl[m.group]++;if(m.leader)ld[m.group][m.gender]++;if(m.team)tm[m.group][m.team]=(tm[m.group][m.team]||0)+1;});
+  const cnt={},fl={},ld={},tm={},rm={};G.forEach(g=>{cnt[g]={M:0,F:0};fl[g]=0;ld[g]={M:0,F:0};tm[g]={};rm[g]={};});
+  base.forEach(m=>{if(!cnt[m.group])return;if(m.room)rm[m.group][m.room]=(rm[m.group][m.room]||0)+1;cnt[m.group][m.gender]++;if(isFL(m))fl[m.group]++;if(m.leader)ld[m.group][m.gender]++;if(m.team)tm[m.group][m.team]=(tm[m.group][m.team]||0)+1;});
   const tier=m=>isFL(m)?0:m.leader?1:m.team?2:3;
   shuffle(ms.slice()).sort((a,b)=>tier(a)-tier(b)).forEach(m=>{
     let best=null,bs=Infinity;
-    for(const g of poolOf(G,m)){const sc=cnt[g][m.gender]*10+(isFL(m)?fl[g]*25:0)+(m.leader?ld[g][m.gender]*25:0)+(m.team?(tm[g][m.team]||0)*15:0)+Math.random();if(sc<bs){bs=sc;best=g;}}
-    m.group=best;cnt[best][m.gender]++;if(isFL(m))fl[best]++;if(m.leader)ld[best][m.gender]++;if(m.team)tm[best][m.team]=(tm[best][m.team]||0)+1;
+    for(const g of poolOf(G,m)){const sc=cnt[g][m.gender]*10+(isFL(m)?fl[g]*25:0)+(m.leader?ld[g][m.gender]*25:0)+(m.team?(tm[g][m.team]||0)*15:0)+(m.room?(rm[g][m.room]||0)*500:0)+Math.random();if(sc<bs){bs=sc;best=g;}}
+    m.group=best;if(m.room)rm[best][m.room]=(rm[best][m.room]||0)+1;cnt[best][m.gender]++;if(isFL(m))fl[best]++;if(m.leader)ld[best][m.gender]++;if(m.team)tm[best][m.team]=(tm[best][m.team]||0)+1;
   });
 }
 // 用最少的移動讓各組男女人數差不超過 1（不動樓長、組長）
@@ -1356,7 +1375,8 @@ function grpEvenPool(G){
     const c={};G.forEach(g=>c[g]=0);S.members.forEach(m=>{if(m.gender===gd&&c[m.group]!==undefined)c[m.group]++;});
     const mx=G.reduce((a,g)=>c[g]>c[a]?g:a,G[0]),mn=G.reduce((a,g)=>c[g]<c[a]?g:a,G[0]);
     if(c[mx]-c[mn]<=1)break;
-    const cand=S.members.filter(m=>m.group===mx&&m.gender===gd&&!isFL(m)&&!m.leader).sort((a,b)=>(!!a.team)-(!!b.team));
+    const rx=m=>m.room&&S.members.some(o=>o.group===mn&&o.room===m.room)?1:0;
+    const cand=S.members.filter(m=>m.group===mx&&m.gender===gd&&!isFL(m)&&!m.leader).sort((a,b)=>rx(a)-rx(b)||(!!a.team)-(!!b.team));
     if(!cand.length)break; cand[0].group=mn; moved++;
   }
   return moved;
@@ -1388,18 +1408,45 @@ async function grpDel(){
   confirmBox(`已刪除 ${g} 組。${how==='spread'?`${ms.length} 人已平均分到其他組。`:how==='un'?`${ms.length} 人放在「未分組」。`:''}<br>提醒：已排好的週次中若有 ${g} 組的飯食，請到「本週排表」重新排。`,[['ok','好']]);
 }
 async function grpAuto(){
-  const G=groups();const un=S.members.filter(m=>!G.includes(m.group)||wrongPool(G,m));
-  const btn=[];if(un.length)btn.push(['un',`只分未分組／放錯組的 ${un.length} 人`]);btn.push(['even','微調：各組男女人數差不超過 1'],['all','全部重新平均分'],['no','取消']);
+  const G=groups();const un=S.members.filter(m=>!G.includes(m.group)||wrongPool(G,m));const rc=roomClash(G);
+  const btn=[];if(rc.length)btn.push(['room',`把同寢室的人分開（${rc.length} 處）`]);if(un.length)btn.push(['un',`只分未分組／放錯組的 ${un.length} 人`]);btn.push(['even','微調：各組男女人數差不超過 1'],['all','全部重新平均分'],['no','取消']);
   const a=await confirmBox(`要怎麼自動分組？<br><span style="color:#777;font-size:13px">專項組（書報、園藝、統計、開展、呼牧）的學員只會分到特殊組別（${special().join('')||'尚未設定'}），其他人分到一般組；各組弟兄、姊妹人數、樓長、組長、專項組都盡量平均。「全部重新平均分」會打散目前的分組。分完都可以再手動調整。</span>`,btn);
   if(a==='no'||!a)return;
   if(a==='all'&&await confirmBox('確定要把所有學員全部重新分組嗎？目前的分組會被打散。',[['ok','確定重新分'],['no','取消']])!=='ok')return;
   if(a==='un'){un.forEach(m=>m.group='');grpPlace(G,un,S.members.filter(m=>G.includes(m.group)));}
   if(a==='all'){S.members.forEach(m=>m.group='');grpPlace(G,S.members,[]);}
   let n=0; if(a==='even') n=grpEven(G);
+  if(a==='room'){const x=grpRoomFix(G);reindex();save();renderGroups();note(`已調換 ${x.moved} 人。`+(x.left.length?`\n還有 ${x.left.length} 處找不到可以對調的人，請手動調整：${x.left.join('、')}`:'\n同一寢室的人都已經在不同組。'));return;}
+  if(a!=='room'&&roomClash(G).length&&a!=='no'){/* 分完後順便把同寢室分開 */grpRoomFix(G);}
   if(!S.settings.groups||!S.settings.groups.length)setGroups(G);
   reindex();save();renderGroups();
   if(a==='even') note(n?`已移動 ${n} 人。`:'各組人數已經平均，不用移動。');
 }
+// 同寢室不要在同一個飯食組
+function roomClash(G){const out=[];G.forEach(g=>{const by={};S.members.forEach(m=>{if(m.group===g&&m.room)(by[m.room]=by[m.room]||[]).push(m);});
+  Object.entries(by).forEach(([room,ms])=>{if(ms.length>1)out.push({g,room,ms});});});return out;}
+function grpRoomFix(G){let moved=0;const left=[];
+  for(let pass=0;pass<3;pass++){const cl=roomClash(G);if(!cl.length)break;
+    for(const c of cl){const ms=c.ms.filter(m=>m.group===c.g&&!isFL(m)&&!m.leader);const pool=c.ms.filter(m=>m.group===c.g);if(pool.length<2)continue;
+      const mv=(ms.length?ms:pool.slice(1)).slice(0,pool.length-1);
+      for(const m of mv){const free=(g,room,skip)=>!room||!S.members.some(o=>o!==skip&&o.group===g&&o.room===room);
+        const P=poolOf(G,m).filter(g=>g!==m.group&&free(g,m.room,m));
+        const part=S.members.find(o=>P.includes(o.group)&&o.gender===m.gender&&!isFL(o)&&!o.leader&&!!o.team===!!m.team&&free(m.group,o.room,o));
+        if(part){const g=m.group;m.group=part.group;part.group=g;moved+=2;}}}}
+  roomClash(G).forEach(c=>left.push(`${c.g}組 ${c.room}（${c.ms.map(m=>m.name).join('、')}）`));
+  return {moved,left};}
+// 組別對換：和「上次通知的分組」比，列出換組的人
+function grpBase(){const t=STG();const B=S.settings.grpBase=S.settings.grpBase||{};if(!B[t.cur])B[t.cur]=Object.fromEntries(S.members.map(m=>[m.id,m.group||'']));return B[t.cur];}
+function grpChanges(){const B=grpBase();return S.members.filter(m=>(B[m.id]===undefined?'':B[m.id])!==(m.group||'')).sort(gOrd);}
+function swapText(){const t=STG(),ch=grpChanges(),B=grpBase();const g=x=>x?x+'組':'未分組';
+  const part=gd=>{const L=ch.filter(m=>m.gender===gd);return L.length?`${gd==='M'?'弟兄':'姊妹'}：\n`+L.map(m=>`${m.name}　${B[m.id]===undefined?'（新加入）':g(B[m.id])} → ${g(m.group)}`).join('\n'):'';};
+  return `【組別對換】第${STN[t.cur-1]}階段\n`+[part('M'),part('F')].filter(Boolean).join('\n');}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true;}catch(e){}
+  try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;left:-9999px';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok;}catch(e){return false;}}
+async function grpSwapCopy(){const ch=grpChanges();if(!ch.length){note('和上次通知的分組相比，沒有人換組。');return;}
+  const t=swapText();const ok=await copyText(t);
+  const a=await confirmBox(`${ok?'<b>已複製</b>，可以直接貼到 LINE。':'沒辦法自動複製，請長按下面的文字複製：'}<textarea readonly style="width:100%;height:160px;margin-top:8px;font-size:14px">${esc(t)}</textarea><div style="font-size:13px;color:#777;margin-top:6px">通知完後，按「設為新的基準」，下次就只會列出之後再換的人。</div>`,[['base','設為新的基準'],['ok','先不要']]);
+  if(a==='base'){const t2=STG();S.settings.grpBase[t2.cur]=Object.fromEntries(S.members.map(m=>[m.id,m.group||'']));save();renderGroups();}}
 async function grpSp(g){
   const on=special().includes(g);
   if(await confirmBox(on?`要把 <b>${g} 組</b>從特殊組別取消嗎？`:`要把 <b>${g} 組</b>設為特殊組別嗎？<br><span style="color:#777;font-size:13px">目前特殊組別：${special().join('')||'（無）'}</span>`,[['ok',on?'取消特殊組別':'設為特殊組別'],['no','不要']])!=='ok')return;
@@ -1711,7 +1758,42 @@ function ptPrintDoc(){
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>張貼表單及公布組別表</title><style>${css}\nbody{background:#fff}</style></head><body><h3 style="text-align:center;margin-bottom:4px">張貼表單及公布組別表</h3><div style="text-align:center;color:#a01010;font-weight:700;margin-bottom:10px">（提醒公布的姊妹週一早上需要補充招待室的各項資料，至少都要5張以上）</div>${t}<script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
 // 直接在本頁列印（不開新視窗）：手機、平板、主畫面 App 都會跳出列印畫面
-function openPrint(html){
+const isMobilePrint=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+function loadH2C(){return window.html2canvas?Promise.resolve():new Promise((res,rej)=>{const x=document.createElement('script');x.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';x.onload=res;x.onerror=rej;document.head.appendChild(x);});}
+// 手機／平板：把表轉成圖片，再用分享選單的「列印」（可以選印表機、紙張大小）
+async function printMobile(htmls){
+  setSync('🖨 準備列印中…');
+  try{await loadH2C();}catch(e){setSync('');note('手機列印需要網路，請連上網路再試一次。');return;}
+  const css=document.querySelector('style').textContent,files=[];let title='列印';
+  for(const [i,html] of htmls.entries()){
+    const d=new DOMParser().parseFromString(html,'text/html');title=d.title||title;
+    const extra=[...d.querySelectorAll('style')].map(x=>x.textContent.replace(css,'')).join('\n');d.querySelectorAll('script').forEach(x=>x.remove());
+    const box=document.createElement('div');box.className='pimg';box.style.cssText='position:fixed;left:-20000px;top:0;width:794px;background:#fff;padding:24px 20px;color:#222';
+    box.innerHTML=`<style>.pimg td.x{background:none!important}.pimg .sheetwrap{box-shadow:none;padding:0;overflow:visible}.pimg .noprint{display:none!important}.pimg .sign{border-top:none;margin-top:0;break-before:auto}${extra.replace(/body\{[^}]*\}/g,'')}</style>`+d.body.innerHTML;
+    document.body.appendChild(box);
+    try{const br=box.getBoundingClientRect(),xs=[...box.querySelectorAll('td.x')].map(td=>{const q=td.getBoundingClientRect();return [q.left-br.left,q.top-br.top,q.width,q.height];});
+      const cv=await html2canvas(box,{scale:2,backgroundColor:'#ffffff',windowWidth:840});
+      {const g=cv.getContext('2d'),k=cv.width/br.width;g.setTransform(1,0,0,1,0,0);g.strokeStyle='#222';g.lineWidth=1.2*k;xs.forEach(([x,y,w,h])=>{g.beginPath();g.moveTo(x*k,(y+h)*k);g.lineTo((x+w)*k,y*k);g.stroke();});}const b=await new Promise(res=>cv.toBlob(res,'image/png'));
+      files.push(new File([b],`${title.replace(/[\\/:*?"<>|\s]+/g,'_')}${htmls.length>1?'_'+(i+1):''}.png`,{type:'image/png'}));}
+    catch(e){}finally{box.remove();}
+  }
+  setSync('');
+  if(!files.length){note('沒辦法產生列印圖片，請改用電腦列印。');return;}
+  const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px';
+  const urls=files.map(f=>URL.createObjectURL(f));
+  const canShare=navigator.canShare&&navigator.canShare({files});
+  ov.innerHTML=`<div style="background:#fff;border-radius:12px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:16px;text-align:center">
+    <b style="font-size:16px">已準備好列印（${files.length} 張）</b>
+    <div style="font-size:13px;color:#555;margin:6px 0 10px">${canShare?'按下面的「🖨 列印」→ 在選單裡選「列印」→ 就可以選印表機、紙張大小（A4）和份數。':'長按下面的圖片 →「列印」或「儲存影像」。'}</div>
+    ${canShare?'<button class="b primary" id="pmGo" style="font-size:17px;padding:10px 22px">🖨 列印</button> ':''}<button class="b" id="pmClose" style="font-size:15px;padding:9px 16px">關閉</button>
+    <div style="margin-top:12px">${urls.map(u=>`<img src="${u}" style="width:100%;border:1px solid #ddd;margin-bottom:8px">`).join('')}</div></div>`;
+  document.body.appendChild(ov);
+  const close=()=>{ov.remove();urls.forEach(u=>URL.revokeObjectURL(u));};
+  ov.querySelector('#pmClose').onclick=close;
+  const go=ov.querySelector('#pmGo');if(go)go.onclick=()=>{navigator.share({files,title}).catch(()=>{});};
+}
+function openPrint(html,more){
+  if(isMobilePrint()){printMobile([html,...(more||[])]);return;}
   const d=new DOMParser().parseFromString(html,'text/html');const css=document.querySelector('style').textContent;
   const extra=[...d.querySelectorAll('style')].map(x=>x.textContent.replace(css,'')).join('\n');
   d.querySelectorAll('script').forEach(x=>x.remove());
@@ -1768,7 +1850,7 @@ const genOf=v=>{v=nk(v).toUpperCase();return /^(男|弟兄|兄|M|B)/.test(v)?'M'
 const xlYes=v=>!!nk(v)&&!/^(否|no|n|0|x|×|false|無|-|—|不是|非)$/i.test(nk(v));
 const ID_RE=/^\d{2}[A-Z]\d{2,4}$/i,SYMS='*#@◎○△☆★',SYM_ONLY=/^[*#@◎○△☆★]+$/;
 const LIFE_H=/^(弟兄|姊妹)?第?([一二三四五六七八九十\d]{1,2})組$/;
-const HMAP=[['sid',/學號/],['name',/^(學員)?姓名$|^名字$|^name$/i],['leader',/組長/],['gender',/性別|^B\/S$|^兄\/?姊$|弟兄.?姊妹/i],['floor',/樓長/],['term',/期別|^期$|期數/],['married',/已婚|婚姻/],['far',/地遠/],['field',/開展/],['tpe',/雙北/],['team',/專項/],['hall',/^(所屬|聚會)?會所$/],['sick',/身體|不適/],['life',/生活組/],['group',/^組別?$|輔訓|飯食組/],['note',/備註|note/i]];
+const HMAP=[['sid',/學號/],['room',/寢室|房號|房間|^寢$|^房$/],['name',/^(學員)?姓名$|^名字$|^name$/i],['leader',/組長/],['gender',/性別|^B\/S$|^兄\/?姊$|弟兄.?姊妹/i],['floor',/樓長/],['term',/期別|^期$|期數/],['married',/已婚|婚姻/],['far',/地遠/],['field',/開展/],['tpe',/雙北/],['team',/專項/],['hall',/^(所屬|聚會)?會所$/],['sick',/身體|不適/],['life',/生活組/],['group',/^組別?$|輔訓|飯食組/],['note',/備註|note/i]];
 function legendOf(sheets){const lg={};
   for(const rows of sheets)for(const r of rows)for(const c of r){const t=nk(c);if(!/點名|作業|成績/.test(t)||!/[*#@◎○△☆★]/.test(t))continue;
     const re=/([*#@◎○△☆★])([^*#@◎○△☆★]+)/g;let x;while((x=re.exec(t))){const v=x[2];const k=/手機/.test(v)?'phone':/成績/.test(v)?'grade':/作業/.test(v)?'hw':/點名/.test(v)?'cls':'';if(k)lg[x[1]]=k;}}
@@ -1792,6 +1874,18 @@ function parseGrid(rows,lg,out,info){
         out.push({name,gender:h.g,sid:nk(cells[idc]).toUpperCase(),life:String(h.n),lifeSub:sub,role:mark?lg[mark[0]]||'':'',src:'life'});found++;}
     });});
   return found;}
+// 寢室名單（沒有「姓名」欄的格式）：每列開頭是房號、後面接名字；或一列好幾個房號、名字列在底下
+const ROOM_RE=/^([A-Z]?\d{2,4}[A-Z]?)(室|房|寢|號房?)?$/i;
+function parseRooms(rows,out){let found=0;const rec=(room,v)=>{const x=alName(v);if(!x)return;out.push({name:x.name,room:room.toUpperCase(),kind:'room',src:'room'});found++;};
+  let cols=null;
+  for(const r of rows){const cells=(r||[]).map(c=>String(c||'').trim());if(!cells.some(Boolean))continue;
+    const rm=cells.map(c=>{const x=nk(c).match(ROOM_RE);return x?x[1]:'';});const nr=rm.filter(Boolean).length,nn=cells.filter(c=>alName(c)).length;
+    if(nr>=2&&!nn){cols=rm.map((x,j)=>x?{j,room:x}:null).filter(Boolean);continue;}
+    const fi=cells.findIndex(Boolean);
+    if(rm[fi]&&nn){cells.forEach((c,j)=>{if(j>fi)rec(rm[fi],c);});continue;}
+    if(cols)cols.forEach((h,k)=>{const end=k+1<cols.length?cols[k+1].j:h.j+3;for(let j=h.j;j<end;j++)if(cells[j])rec(h.room,cells[j]);});
+  }
+  return found;}
 function parseTables(rows,fname,out){
   let map=null,title='',found=0,kinds=new Set();
   for(const r of rows){
@@ -1803,7 +1897,7 @@ function parseTables(rows,fname,out){
     let name=get('name');if(!nk(name))continue;
     const ctx=map._title+' '+fname,p={name};
     if(/^[※●◎]/.test(name)){p.name=name.slice(1).trim();p.leader=true;}
-    const kind=/台北|臺北|新北|雙北/.test(ctx)?'tpe':(/鄰近|開展/.test(ctx)?'field':(/期別|一期|二期/.test(ctx)&&map.gender===undefined?'term':'roster'));
+    const kind=(map.room!==undefined&&map.gender===undefined&&map.group===undefined&&map.field===undefined)||(/寢室|房號/.test(ctx)&&map.gender===undefined)?'room':/台北|臺北|新北|雙北/.test(ctx)?'tpe':(/鄰近|開展/.test(ctx)?'field':(/期別|一期|二期/.test(ctx)&&map.gender===undefined?'term':'roster'));
     p.kind=kind;kinds.add(kind);
     if(map.gender!==undefined)p.gender=genOf(get('gender'));
     if(map.term!==undefined)p.term=termOf(get('term'));
@@ -1812,8 +1906,9 @@ function parseTables(rows,fname,out){
     if(map.life!==undefined){const x=nk(get('life'));const n=cnNum(x.replace(/^(弟兄|姊妹)?第?/,'').replace(/組.*$/,''));if(n)p.life=String(n);}
     if(map.leader!==undefined&&xlYes(get('leader')))p.leader=true;
     if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?0:xlYes(v)?2:0;}
-    for(const k of ['married','far','tpe','sick'])if(map[k]!==undefined)p[k]=xlYes(get(k));
+    for(const k of ['married','far','tpe'])if(map[k]!==undefined)p[k]=xlYes(get(k));
     if(map.hall!==undefined)p.hall=get('hall');
+    if(map.room!==undefined){const v=nk(get('room')).replace(/[室房寢號]$/,'');if(v)p.room=v;}
     if(map.team!==undefined){const v=get('team');p.team=v?(TEAMS.find(t=>v.includes(t.replace('組','')))||''):'';}
     if(kind==='tpe'){p.tpe=true;const city=/新北/.test(map._title)?'新北':/台北|臺北/.test(map._title)?'台北':(/新北/.test(fname)&&!/台北/.test(fname)?'新北':/台北|臺北/.test(fname)?'台北':'');let dist=get('note');if(!dist){const mx=Math.max(...Object.values(map).filter(v=>typeof v==='number'));dist=(r.slice(mx+1).find(c=>nk(c))||'').trim();}p.home=(city+dist).trim();}
     else if(map.note!==undefined&&get('note'))p.note=get('note');
@@ -1872,7 +1967,7 @@ async function readSheets(f){
   if(/<table/i.test(t)){const d=new DOMParser().parseFromString(t,'text/html');return [...d.querySelectorAll('table')].map(tb=>{const rows=[...tb.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()));rows.sheet=(tb.caption&&tb.caption.textContent.trim())||'';return rows;});}
   return [csvRows(t)];
 }
-const KIND_TXT={grp:'A–L 飯食分組名單',life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
+const KIND_TXT={room:'寢室名單',grp:'A–L 飯食分組名單',life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
 async function xlImport(files){
   files=[...files];const recs=[],info={skipped:[]},fileRes=[];
   for(const f of files){
@@ -1886,6 +1981,7 @@ async function xlImport(files){
       if(g){n=g;kinds.add('life');}
       else if(rows.some(r=>isGrpHead(r||[]))){n=parseAL(rows,recs);if(n)kinds.add('grp');}
       if(!n){const t=parseTables(rows,ctx+(useName?' '+fn:''),recs);n=t.found;t.kinds.forEach(k=>kinds.add(k));}
+      if(!n&&/寢|房/.test(ctx+' '+fn)){n=parseRooms(rows,recs);if(n)kinds.add('room');}
       if(!n){n=parseAL(rows,recs);if(n)kinds.add('grp');}
       for(let i=st0;i<recs.length;i++)if(recs[i].src==='grp')recs[i].stg=stg;
       parts.push({sn:useName?sn:'',n,kinds,stg:kinds.has('grp')?stg:0});}
@@ -1946,7 +2042,7 @@ async function xlImport(files){
       S.members.forEach(m=>m.group='');inS(k).forEach(p=>{if(p.m)p.m.group=p.gs[k];});
       const r=curRoles();if(inS(k).some(p=>p.ls&&p.ls[k]))GLs(k).forEach(g=>{r[g]=r[g]||{};r[g].ldM='';r[g].ldF='';});
       inS(k).forEach(p=>{const ld=p.ls&&p.ls[k];if(!ld||!p.m)return;const key=ld==='M'||(ld!=='F'&&p.m.gender==='M')?'ldM':'ldF';const g=p.gs[k];r[g]=r[g]||{};r[g][key]=p.m.id;});
-      const t=STG();t.s[sn].assign=Object.fromEntries(S.members.map(m=>[m.id,m.group]));reindex();pruneRoles();syncLeaders();}}
+      const t=STG();t.s[sn].assign=Object.fromEntries(S.members.map(m=>[m.id,m.group]));(S.settings.grpBase=S.settings.grpBase||{})[sn]={...t.s[sn].assign};reindex();pruneRoles();syncLeaders();}}
   if(hasLife){S.members.forEach(m=>{if(!fullKeys.has(nk(m.name))||!P.get(nk(m.name)).life){m.life='';m.lifeSub='';}});
     const r=curRoles();L.forEach(x=>{r['生'+x]={};});
     people.forEach(p=>p.m&&p.roles.forEach(({u,k})=>{r[u]=r[u]||{};r[u][k]=p.m.id;}));}
@@ -1954,26 +2050,35 @@ async function xlImport(files){
   note(`已匯入${stTxt.length?`（${stTxt.map(k=>`第${STN[k-1]}階段`).join('、')}）`:''}。新加入 ${add.length} 位、更新 ${upd.length} 位。請到下面核對。`);
 }
 function xlTemplate(){
-  const h=['組別','性別','姓名','組長','樓長','期別','開展地','開展地遠','住雙北','專項組','會所','身體不適','備註'];
-  const ex=[['A','弟兄','王小明','是','','一期','三重','是','是','','','',''],['A','姊妹','陳小華','','實習','二期','','','','書報組','','','']];
+  const h=['學號','組別','性別','姓名','組長','樓長','期別','開展地','寢室','住雙北','專項組','備註'];
+  const ex=[['27S001','A','弟兄','王小明','是','','一期','三重','301','是','',''],['27S002','A','姊妹','陳小華','','實習','二期','','502','','書報組','']];
   const csv='﻿'+[h,...ex].map(r=>r.map(c=>/[",\n]/.test(c)?`"${c.replace(/"/g,'""')}"`:c).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='學員名單範本.csv';document.body.appendChild(a);a.click();a.remove();
 }
-let rosterLife='all';
+let rosterLife='all',rosterQ='',rosterF='';
+const RF_OPTS=[['fl','樓長'],['far','開展地遠'],['field','有開展地'],['tpe','住雙北'],['team','專項組'],['room','沒填寢室'],['t1','一期'],['t2','二期']];
+const rfHit=(m,k)=>k==='fl'?isFL(m):k==='far'?isFar(m):k==='field'?hasField(m):k==='tpe'?!!m.tpe:k==='team'?!!m.team:k==='room'?!m.room:k==='t1'?m.term==='1':k==='t2'?m.term==='2':true;
 function renderRoster(){
-  const h=histFor({start:'9999-12-31'});const G=groups();
   const LN=lifeNums();if(rosterLife!=='all'&&rosterLife!=='none'&&!LN.includes(+rosterLife))rosterLife='all';
-  const rows=S.members.filter(m=>rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife)).sort(gOrd);
   const noLife=S.members.filter(m=>!+m.life).length;
   const tabs=`<div class="rtabs">${[['all',`全部（${S.members.length}）`],...LN.map(n=>[String(n),`${lifeName(n)}（${S.members.filter(m=>+m.life===n).length}）`]),...(noLife&&LN.length?[['none',`沒有生活組（${noLife}）`]]:[])].map(([k,l])=>`<button class="b ${rosterLife===k?'on':''}" data-act="rosterLife" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
+  const tool=`<div class="rtabs" style="align-items:center"><input type="search" id="rosterQ" value="${esc(rosterQ)}" placeholder="🔍 搜尋名字或學號" style="width:170px;font-size:15px;padding:5px 8px" autocomplete="off">
+    <span style="color:#777;font-size:12px">只看：</span>${RF_OPTS.map(([k,l])=>`<button class="b ${rosterF===k?'on':''}" data-act="rosterF" data-k="${k}">${l}（${S.members.filter(m=>rfHit(m,k)).length}）</button>`).join('')}</div>`;
+  $('#rosterBody').innerHTML=tabs+tool+'<div id="rosterTbl"></div>';
+  renderRosterTbl();
+}
+function renderRosterTbl(){
+  const h=histFor({start:'9999-12-31'});const G=groups();const q=nk(rosterQ).toUpperCase();
+  const rows=S.members.filter(m=>(rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife))&&(!rosterF||rfHit(m,rosterF))&&(!q||nk(m.name).toUpperCase().includes(q)||String(m.sid||'').toUpperCase().includes(q))).sort(gOrd);
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
-  const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f])}">`;
-  let html=`<table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>開展地遠<br><span style="font-weight:400;font-size:11px">（自動）</span></th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>會所</th><th>身體不適</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td>${tx(m,'field',80)}</td><td style="text-align:center;color:#a01010;font-weight:700" title="沒有開展會所＝地遠（自動判斷）">${isFar(m)?'遠':''}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'hall',60)}</td><td>${cb(m,'sick')}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
-  $('#rosterBody').innerHTML=tabs+html+'</table>';
+  const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f]||'')}">`;
+  let html=`<div style="font-size:12px;color:#777;margin:2px 0 6px">顯示 ${rows.length} 位。開展地空白＝開展地遠（紅字「遠」）。</div><table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>學號</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>寢室</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
+  $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v45';
+const APP_VER='rota-v46';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2243,6 +2348,7 @@ function act(a,el){
    case 'undo':undo();break;
    case 'help':showHelp(document.querySelector('nav .on')?.dataset.tab||'week');break;
    case 'rosterLife':rosterLife=el.dataset.k;renderRoster();break;
+   case 'rosterF':rosterF=rosterF===el.dataset.k?'':el.dataset.k;renderRoster();break;
    case 'newWeek':{const last=S.weeks[S.weeks.length-1];
      // 樓長每週進階：實習→正式→取消；舊的那週留下當時的樓長
      if(!last.fl)last.fl=Object.fromEntries(S.members.filter(m=>m.floor==1||m.floor==2).map(m=>[m.id,+m.floor]));
@@ -2301,12 +2407,13 @@ function act(a,el){
    case 'grpAdd':grpAdd();break;
    case 'grpDel':grpDel();break;
    case 'grpAuto':grpAuto();break;
+   case 'grpSwapCopy':grpSwapCopy();break;
    case 'grpSp':grpSp(el.dataset.g);break;
    case 'stgGo':stgGo(+el.dataset.n);break;
    case 'roleAuto':ask('自動補上空白的職務？（已選的不會改；會盡量避免點名／收作業和飯食職務重疊）').then(y=>{if(!y)return;const n=roleAuto();$('#roleCard').open=true;note(n?`已補上 ${n} 個職務，請檢查。`:'沒有空白的職務。');});break;
    case 'rolePrint':openPrint(rolePrintDoc());break;
    case 'prevClose':$('#prevModal').classList.add('hidden');break;
-   case 'print':openPrint(printDoc(el.dataset.kind));break;
+   case 'print':if(el.dataset.kind==='all'&&isMobilePrint())openPrint(printDoc('main'),[printDoc('kit')]);else openPrint(printDoc(el.dataset.kind));break;
    case 'dlPrint':saveFile(`輪值表_${cur().start}.html`,printDoc(),'text/html');break;
    case 'import':$('#importFile').click();break;
    case 'xlImport':$('#xlFile').click();break;
@@ -2314,7 +2421,7 @@ function act(a,el){
    case 'reset':ask('重設會清掉所有排表和名單修改，回到初始資料。確定？（建議先匯出備份）').then(y=>{if(!y)return;S=seed();migrate();save();renderAll();renderSettings();});break;
   }
 }
-document.addEventListener('input',e=>{if(e.target.id==='lkName')renderLookup();if(e.target.id==='hsName')renderHist();});
+document.addEventListener('input',e=>{if(e.target.id==='rosterQ'){rosterQ=e.target.value;renderRosterTbl();}if(e.target.id==='lkName')renderLookup();if(e.target.id==='hsName')renderHist();});
 document.addEventListener('change',e=>{if(e.target.id==='lkWeek')renderLookup();if(/^hs(Type|Bad|Gender)$/.test(e.target.id))renderHist();});
 document.addEventListener('click',e=>{
   const tb=e.target.closest('[data-tab]');if(tb){switchTab(tb.dataset.tab);return;}
@@ -2338,7 +2445,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.mid){
     const m=MID[el.dataset.mid];if(!m)return;let v=el.type==='checkbox'?el.checked:el.value;
     if(el.dataset.mf==='floor')v=Number(v);if(el.dataset.mf==='name')v=v.replace(/\s+/g,'');
-    m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();else if(el.dataset.mf==='field')renderRoster();return;
+    m[el.dataset.mf]=v;if(el.dataset.mf==='group'){pruneRoles();const t=STG();t.s[t.cur].assign=null;}save();if(el.closest('#tab-groups'))renderGroups();else if(el.dataset.mf==='field'&&$('#rosterTbl'))renderRosterTbl();return;
   }
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.set==='mentoring'&&el.checked){const w=cur();w.cfg.flags=w.cfg.flags||{};w.cfg.flags.host2=true;note('期初帶領：本週招待改成每班 2 位（一期＋二期）。不需要時在「本週設定」取消「招待每班 2 位」。');}save();if(el.dataset.set==='vision')renderVision();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
