@@ -468,9 +468,9 @@ async function undo(){if(!UNDO.length){note('沒有可以恢復的動作了。')
   S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();
   renderAll();undoBtn();toast('已恢復上一動');}
 // 畫面放大縮小（每台裝置各自記住）
-const ZL=[.7,.8,.9,1,1.1,1.25,1.4,1.6,1.8];
+const ZL=[.3,.4,.5,.6,.7,.8,.9,1,1.1,1.25,1.4,1.6,1.8];
 function applyZoom(){let z=1;try{z=+localStorage.getItem('rotaZoom')||1;}catch(e){}document.documentElement.style.zoom=z===1?'':z;document.documentElement.style.setProperty('--z',z);return z;}
-function setZoom(d){const z=applyZoom();let i=ZL.findIndex(x=>Math.abs(x-z)<.01);if(i<0)i=3;i=Math.max(0,Math.min(ZL.length-1,i+d));try{localStorage.setItem('rotaZoom',ZL[i]);}catch(e){}applyZoom();toast(`畫面大小 ${Math.round(ZL[i]*100)}%`);}
+function setZoom(d){const z=applyZoom();let i=ZL.findIndex(x=>Math.abs(x-z)<.01);if(i<0)i=ZL.indexOf(1);i=Math.max(0,Math.min(ZL.length-1,i+d));try{localStorage.setItem('rotaZoom',ZL[i]);}catch(e){}applyZoom();toast(`畫面大小 ${Math.round(ZL[i]*100)}%`);}
 applyZoom();
 function toast(t){let d=document.getElementById('toast');if(!d){d=document.createElement('div');d.id='toast';d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2f3a4a;color:#fff;padding:8px 18px;border-radius:20px;font-size:14px;z-index:9999;transition:opacity .4s';document.body.appendChild(d);}d.textContent=t;d.style.opacity=1;clearTimeout(d._t);d._t=setTimeout(()=>d.style.opacity=0,1600);}
 function save(){undoTrack();S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();}
@@ -2124,7 +2124,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v53';
+const APP_VER='rota-v54';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
