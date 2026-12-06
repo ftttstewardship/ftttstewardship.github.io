@@ -103,7 +103,7 @@ td.blue{color:#1747d1}
 .chg,.chg *{color:#d00!important}
 table.roster td,table.roster th{width:58px;height:20px;font-size:11.5px;padding:1px 2px}
 table.roster td.gray{background:#cfe0ff} table.roster td.green{background:#bfe8c4} table.roster td.sick{text-decoration:line-through;color:#999}
-table.roster td.abS{background:#ffc2c2} table.roster td.abL{background:#ffe08a} table.roster td.gray.abS,table.roster td.gray.abL{box-shadow:inset 0 0 0 2px #6b8fd6}
+table.roster td.abS{background:#ffc2c2} table.roster td.abL{background:#ffe08a} table.roster td.abD{background:#d9c8f5} table.roster td.gray.abS,table.roster td.gray.abL,table.roster td.gray.abD{box-shadow:inset 0 0 0 2px #6b8fd6}
 table.roster td.pick{cursor:pointer} table.roster td.pick:hover{outline:2px solid #3b6fd8}
 table.roster sup{font-size:8.5px;color:#a00;margin-left:1px}
 table.roster tr.cnt td{font-size:10px;color:#333;background:#f6f6f6;height:auto;line-height:1.25;white-space:normal}
@@ -769,7 +769,8 @@ function mealIssues(c,P,d,m,g){
 const PER=['早上','中午／下午','晚上'];
 function absOf(w,id){const a=(w.absent||{})[id];return a&&a.t?a:null;}
 function absHits(a,d,p){if(!a)return false;if(a.days.length&&!a.days.includes(d))return false;return p===undefined||!a.pers.length||a.pers.includes(p);}
-function absTxt(a){return `${a.t==='sick'?'隔離':'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
+const ABT={sick:'隔離',leave:'請假',duty:'服事假'};
+function absTxt(a){return `${ABT[a.t]||'請假'}：${a.days.length?'週'+a.days.map(d=>DAYS[d]).join('、'):'整週'}${a.pers.length?'　'+a.pers.map(p=>PER[p]).join('、'):''}${a.note?'　'+a.note:''}`;}
 const flOfW=(w,m)=>w.fl&&S.weeks.length&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;
 // 飯食缺額：當週樓長＋當餐隔離／請假（同一人只算一次）
 function missIn(w,g,d,meal){return S.members.filter(m=>m.group===g&&(flOfW(w,m)==1||flOfW(w,m)==2||absHits(absOf(w,m.id),d,meal)));}
@@ -779,10 +780,10 @@ async function absentEdit(id){
   const w=cur(),m=MID[id];if(!m)return;const a=absOf(w,id)||{t:'',days:[],pers:[],note:''};
   const ck=(name,v,on,l)=>`<label><input type="checkbox" name="${name}" value="${v}" ${on?'checked':''}> ${l}</label>`;
   const html=`<b>${esc(m.name)}</b>（${m.group}組）　${ymd(w.start)} 這週<div class="abx" style="margin-top:8px">
-   <div><label><input type="radio" name="abT" value="" ${!a.t?'checked':''}> 正常</label><label><input type="radio" name="abT" value="sick" ${a.t==='sick'?'checked':''}> <span style="background:#ffc2c2;padding:0 4px">隔離</span></label><label><input type="radio" name="abT" value="leave" ${a.t==='leave'?'checked':''}> <span style="background:#ffe08a;padding:0 4px">請假</span></label></div>
+   <div><label><input type="radio" name="abT" value="" ${!a.t?'checked':''}> 正常</label><label><input type="radio" name="abT" value="sick" ${a.t==='sick'?'checked':''}> <span style="background:#ffc2c2;padding:0 4px">隔離</span></label><label><input type="radio" name="abT" value="leave" ${a.t==='leave'?'checked':''}> <span style="background:#ffe08a;padding:0 4px">請假</span></label><label><input type="radio" name="abT" value="duty" ${a.t==='duty'?'checked':''}> <span style="background:#d9c8f5;padding:0 4px">服事假</span></label></div>
    <div style="margin-top:6px">哪天（選填，不選＝整週）：<br>${DAYS.map((x,d)=>ck('abD',d,a.days.includes(d),'週'+x)).join('')}</div>
    <div style="margin-top:6px">時段（選填，不選＝整天）：<br>${PER.map((x,p)=>ck('abP',p,a.pers.includes(p),x)).join('')}</div>
-   <div style="margin-top:6px">備註：<input type="text" id="abN" value="${esc(a.note)}" style="width:70%" placeholder="例如：發燒、返鄉"></div></div>`;
+   <div style="margin-top:6px">備註：<input type="text" id="abN" value="${esc(a.note)}" style="width:70%" placeholder="例如：發燒、返鄉、外出服事"></div></div>`;
   const r=await confirmBox(html,[['ok','儲存'],['no','取消']]);if(r!=='ok')return;
   const box=$('#cfmBody');const t=(box.querySelector('input[name=abT]:checked')||{}).value||'';
   w.absent=w.absent||{};
@@ -796,7 +797,7 @@ function kitIssues(c,P,d,t,id){
   const out=[];const want=kitGender(c,d,t);
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}（與上週相反）`));
   if(m.sick) out.push(HARD('身體不適'));
-  {const a=absOf(c.w,id);if(absHits(a,d,t===0?1:2))out.push(HARD(a.t==='sick'?'當天隔離':'當天請假'));}
+  {const a=absOf(c.w,id);if(absHits(a,d,t===0?1:2))out.push(HARD('當天'+(ABT[a.t]||'請假')));}
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(hasMeal(P,d,m.group)) out.push(HARD('當天組別有飯食服事'));
   if(c.sp.includes(m.group)&&d===0) out.push(HARD(`週一不排${c.spStr}組`));
@@ -817,7 +818,7 @@ function hostIssues(c,P,d,s,id){
   const rd=(w.cfg.flags.outreach&&d===3)?2:d; const sp=c.sp.includes(m.group);
   const wkFree=(w.cfg.flags.grad||w.cfg.flags.call)&&(d===5||d===6); // 畢業聚會／呼召聚會週：週末不限開展地遠
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}`));
-  {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD(a.t==='sick'?'當天隔離':'當天請假'));}
+  {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD('當天'+(ABT[a.t]||'請假')));}
   if(m.sick) out.push(HARD('身體不適'));
   if(m.floor==1||m.floor==2) out.push(HARD('樓長'));
   if(m.floor==3&&!(d===1&&n>=3)) out.push(HARD('退休樓長只能排週二#3起'));
@@ -1060,15 +1061,15 @@ function rosterTable(w,inter){
   const maxM=Math.max(0,...col.map(x=>x.M.length)),maxF=Math.max(0,...col.map(x=>x.F.length));
   const cell=(m,mark)=>{if(!m)return '<td></td>';const cls=[];
     const ab=absOf(w,m.id);
-    const fl=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;if(inter){if(fl==1||fl==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');if(ab)cls.push(ab.t==='sick'?'abS':'abL');cls.push('pick');}
-    return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記隔離／請假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
+    const fl=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;if(inter){if(fl==1||fl==2)cls.push('gray');if(inKitchen(P,m.id))cls.push('green');if(m.sick)cls.push('sick');if(ab)cls.push(ab.t==='sick'?'abS':ab.t==='duty'?'abD':'abL');cls.push('pick');}
+    return `<td class="${cls.join(' ')}" ${inter?`data-act="absent" data-ab="${m.id}" title="${esc(ab?absTxt(ab):'點一下標記隔離／請假／服事假')}"`:''}>${m.leader?mark:''}${esc(fmtName(m.name))}${inter&&ab&&ab.days.length?`<sup>${ab.days.map(d=>DAYS[d]).join('')}</sup>`:''}</td>`;};
   let h=`<table class="t roster"><tr>${G.map(g=>`<th>${g}組</th>`).join('')}</tr>`;
   for(let i=0;i<maxM;i++) h+='<tr>'+col.map(x=>cell(x.M[i],'※')).join('')+'</tr>';
   for(let i=0;i<maxF;i++) h+='<tr>'+col.map(x=>cell(x.F[i],'◎')).join('')+'</tr>';
   if(inter){h+='<tr class="cnt">'+col.map(x=>{const all=[...x.M,...x.F];const fl=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return f==1||f==2;}).length;const ab=all.filter(m=>{const f=w.fl&&w.start<S.weeks[S.weeks.length-1].start?(w.fl[m.id]||0):m.floor;return !(f==1||f==2)&&absOf(w,m.id);}).length;const ms=fl+ab;
-      return `<td>共${all.length}<br><b style="color:${ms?'#c01818':'#1d6b33'}">缺${ms}</b><span style="font-size:11px;color:#777">（樓長${fl}${ab?'、隔離／請假'+ab:''}）</span>・可${all.length-ms}</td>`;}).join('')+'</tr></table>';}
+      return `<td>共${all.length}<br><b style="color:${ms?'#c01818':'#1d6b33'}">缺${ms}</b><span style="font-size:11px;color:#777">（樓長${fl}${ab?'、隔離／請假／服事假'+ab:''}）</span>・可${all.length-ms}</td>`;}).join('')+'</tr></table>';}
   else h+='<tr>'+G.map(()=>'<td></td>').join('')+'</tr></table>';
-  if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>隔離<span style="background:#ffe08a"></span>請假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<span style="background:#fff;text-decoration:line-through"></span>刪除線＝身體不適　<b>點名字可標記生病／請假</b>（小字＝哪幾天）；最下列：缺＝隔離請假，可＝扣掉樓長和缺席</div>';
+  if(inter) h+='<div class="legend"><span style="background:#cfe0ff"></span>樓長（實習／正式）<span style="background:#ffc2c2"></span>隔離<span style="background:#ffe08a"></span>請假<span style="background:#d9c8f5"></span>服事假<span style="background:#bfe8c4"></span>本週幫廚（招待要避開）<b>點名字可標記隔離／請假／服事假</b>（小字＝哪幾天）；最下列：缺＝隔離請假，可＝扣掉樓長和缺席</div>';
   return h;
 }
 function kitTable(w,o){
@@ -2095,7 +2096,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v49';
+const APP_VER='rota-v50';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
