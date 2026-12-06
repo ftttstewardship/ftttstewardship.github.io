@@ -536,10 +536,8 @@ function passClear(){try{localStorage.removeItem('rotaPass');}catch(e){}
   return passIDB(true,'');}
 async function logout(){
   if(!await ask(`要登出${GRADE_CUR?'「'+GRADE_CUR+'」':''}嗎？\n登出後這台裝置不會留下排表資料，要再輸入通關碼才能進入。`))return;
-  if(FB&&fbKey){setSync('☁ 儲存中…');clearTimeout(fbTimer);
-    for(let i=0;i<40&&(fbBusy||fbDirty);i++){if(fbDirty&&!fbBusy)await fbPush();else await new Promise(r=>setTimeout(r,250));}
-    if(fbDirty){if(!await ask('剛剛的修改還沒存到雲端（可能沒有網路）。\n現在登出，這些修改會不見。確定要登出嗎？'))return;}}
-  await passClear();try{localStorage.removeItem(LS_KEY);}catch(e){}location.reload();}
+  if(!await cloudFlush()&&!await ask('剛剛的修改還沒存到雲端（可能沒有網路）。\n現在登出，這些修改會不見。確定要登出嗎？'))return;
+  await passClear();try{localStorage.removeItem(LS_KEY);localStorage.removeItem('rotaAdmGrade');}catch(e){}location.reload();}
 async function askPass(msg){
   await confirmBox(`${esc(msg)}<br><input type="text" id="cfmInput" style="width:100%;margin-top:8px;font-size:16px" autocomplete="off">`,[['ok','確定']]);
   return ($('#cfmInput')?.value||'').trim();
@@ -590,29 +588,50 @@ async function sha256(t){const b=await crypto.subtle.digest('SHA-256',new TextEn
 const fbRef=id=>id===''?FB.doc('rota/'+fbKey):FB.doc('rota/'+fbKey+'/weeks/'+id);
 function fbDocs(){const d={'':JSON.stringify({settings:S.settings,members:S.members})};S.weeks.forEach(w=>d[w.start]=JSON.stringify(w));return d;}
 // 一年級、二年級各用一組通行碼，資料完全分開
-const GRADE_H={'0b07cb0e54affb44cead729d5e7edbd9a5108bb16de33c66d52618b4dd12bff1':'一年級','d30860766f48dbaccf6b078a2a45f6f78bbc7203f494e90e539d499734495aac':'二年級'};let PASS_CUR='',GRADE_CUR='';
+const GRADE_H={'0b07cb0e54affb44cead729d5e7edbd9a5108bb16de33c66d52618b4dd12bff1':'一年級','91c5a351e6dacc82aff5b559134671cf122e60bb4c6ffd434d08e2b37c0265f7':'二年級'};let PASS_CUR='',GRADE_CUR='';
 async function gradeOf(p){return GRADE_H[await sha256('grade|'+String(p||'').trim().toLowerCase())]||'';}
-function gradeTag(){const e=document.getElementById('gradeTag');if(!e)return;const g=GRADE_CUR;e.textContent=g||'';e.style.display=g?'':'none';}
+// 共用通關碼：兩個年級都看得到。年級通關碼用它加密，網頁裡看不到
+const ADM_H='ef3ba34937feb091672cf5880acda1915232faa3a192e16304330230ad3e955e',ADM_BOX={s:'gjWNX6525o5vxGXA2o0r4Q==',i:'rigUg8iiPlRQWgHs',c:'YxD7r+0VLbLuZWbAKKLg9nNoz7/dAPgMNjw7LbE9cPGGW/XK/Y+ZXMePeXRVZdel/UCj0BLltn3fUjGXKX7NhA=='};let ADMIN=false;
+async function isAdm(p){return (await sha256('grade|'+String(p||'').trim().toLowerCase()))===ADM_H;}
+async function admCodes(p){const u=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)),enc=new TextEncoder();
+  const base=await crypto.subtle.importKey('raw',enc.encode(String(p).trim().toLowerCase()),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u(ADM_BOX.s),iterations:150000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(ADM_BOX.i)},key,u(ADM_BOX.c))));}
+async function admPick(codes,msg){const ks=Object.keys(codes);const a=await confirmBox(msg||'這是兩個年級都能看的通關碼。<br>要先進入哪一個年級？',ks.map(k=>[k,k]));return codes[a]?a:ks[0];}
+function gradeTag(){const e=document.getElementById('gradeTag');if(!e)return;const g=GRADE_CUR;
+  e.textContent=g?(ADMIN?g+' ⇄':g):'';e.style.display=g?'':'none';
+  if(ADMIN){e.dataset.act='admSwitch';e.style.cursor='pointer';e.title='點一下切換一年級／二年級';}else{delete e.dataset.act;e.style.cursor='';e.title='目前登入的年級';}}
+async function cloudFlush(){if(!(FB&&fbKey))return true;setSync('☁ 儲存中…');clearTimeout(fbTimer);
+  for(let i=0;i<40&&(fbBusy||fbDirty);i++){if(fbDirty&&!fbBusy)await fbPush();else await new Promise(r=>setTimeout(r,250));}
+  return !fbDirty;}
+async function admSwitch(){if(!ADMIN)return;let codes;try{codes=await admCodes(await passGet());}catch(e){note('無法切換，請登出後重新輸入通關碼。');return;}
+  const ks=Object.keys(codes).filter(k=>k!==GRADE_CUR);const g=ks.length===1?(await ask(`要切換到「${ks[0]}」嗎？`)?ks[0]:''):await admPick(codes,'要切換到哪一個年級？');if(!g||g===GRADE_CUR)return;
+  if(!await cloudFlush()&&!await ask('剛剛的修改還沒存到雲端（可能沒有網路）。\n現在切換，這些修改會不見。確定要切換嗎？'))return;
+  try{localStorage.setItem('rotaAdmGrade',g);localStorage.removeItem(LS_KEY);}catch(e){}location.reload();}
 async function gradeCreate(code){const sd=seed();await FB.doc('rota/'+await sha256('rota|'+code)).set({data:JSON.stringify({settings:sd.settings,members:sd.members}),at:Date.now()});}
 async function fbInit(){
   if(!(window.firebase&&window.FIREBASE_CONFIG&&window.crypto&&crypto.subtle))return;
   try{const app=(firebase.apps||[]).find(a=>a.name==='rota')||firebase.initializeApp(window.FIREBASE_CONFIG,'rota');FB=app.firestore();}catch(e){FB=null;return;}
   setSync('☁ 連線中…');
-  let pass=await passGet();
+  let pass=await passGet(),admP='';
   for(;;){
-    if(!pass){pass=await askPass('請輸入排表通行碼（問負責的管家）：');if(!pass)continue;}
+    if(!pass){admP='';pass=await askPass('請輸入排表通行碼（問負責的管家）：');if(!pass)continue;}
+    if(!admP&&await isAdm(pass)){let codes;try{codes=await admCodes(pass);}catch(e){pass='';continue;}
+      admP=pass.trim();let g='';try{g=localStorage.getItem('rotaAdmGrade')||'';}catch(e){}
+      if(!codes[g]){g=await admPick(codes);try{localStorage.setItem('rotaAdmGrade',g);}catch(e){}}
+      pass=codes[g];}
     fbKey=await sha256('rota|'+pass);
     let snap;try{snap=await fbRef('').get();}catch(e){setSync('☁ 連不到雲端，資料先存在這台裝置');FB=null;return;}
-    if(snap.exists){passSet(pass);break;}
+    if(snap.exists){passSet(admP||pass);break;}
     const gN=await gradeOf(pass);
     if(gN&&pass!==pass.trim().toLowerCase()){pass=pass.trim().toLowerCase();continue;} // 大小寫打錯也認得
     if(gN){const a=await confirmBox(`<b>${gN}</b>的排表還沒有資料。<br>要建立一份空白的${gN}排表嗎？（另一個年級的資料不會受影響）`,[['ok',`建立${gN}排表`],['retry','重新輸入']]);
-      if(a==='ok'){await gradeCreate(pass);passSet(pass);break;}pass='';continue;}
+      if(a==='ok'){await gradeCreate(pass);passSet(admP||pass);break;}pass='';continue;}
     const a=await confirmBox('找不到這個通行碼的排表資料。請確認通行碼有沒有打錯（大小寫、全形半形、空格都要一樣）。<br><b style="color:#a01010">如果你們已經在用排表，請按「重新輸入」，不要建立新的。</b>',[['retry','重新輸入'],['new','我是負責人：建立一份全新的空白排表']]);
     if(a==='new'){const p2=await askPass('要建立一份全新、空白的排表（原本的資料不會在這裡）。\n請再輸入一次同樣的通行碼確認：');if(p2!==pass){await note('兩次輸入的不一樣，沒有建立。請重新輸入原本的通行碼。');pass='';continue;}passSet(pass);fbNew=true;fbDirty=true;await fbPush();break;}
     pass='';
   }
-  PASS_CUR=pass;GRADE_CUR=await gradeOf(pass);gradeTag();
+  PASS_CUR=pass;ADMIN=!!admP;GRADE_CUR=await gradeOf(pass);gradeTag();
   const fail=()=>setSync('☁ 雲端連線中斷，請重新整理頁面');
   fbRef('').onSnapshot(s=>{if(s.metadata.hasPendingWrites||!s.exists)return;fbCore=s.data().data;fbApply();},fail);
   FB.collection('rota/'+fbKey+'/weeks').onSnapshot(q=>{if(q.metadata.hasPendingWrites)return;fbWeeks=q.docs.map(d=>[d.id,d.data().data]);fbApply();},fail);
@@ -2105,7 +2124,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v52';
+const APP_VER='rota-v53';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2115,6 +2134,8 @@ function cloudInfoHTML(){
 async function switchPass(code){
   if(!FB){note('目前沒有連上雲端，請確認網路後重新整理頁面。');return;}
   let p=code||await askPass('輸入要切換的通行碼：');if(!p)return;
+  if(await isAdm(p)){if(ADMIN){note('這台裝置現在用的就是這個通關碼。點上面的年級標籤就能切換一年級／二年級。');return;}
+    await cloudFlush();passSet(p.trim());try{localStorage.removeItem(LS_KEY);localStorage.removeItem('rotaAdmGrade');}catch(e){}location.reload();return;}
   const gN=await gradeOf(p);if(gN)p=p.trim().toLowerCase();
   const key=await sha256('rota|'+p);let snap;try{snap=await FB.doc('rota/'+key).get();}catch(e){note('連不到雲端，請稍後再試。');return;}
   if(!snap.exists){if(gN&&await ask(`${gN}的排表還沒有資料。要建立一份空白的${gN}排表並切換過去嗎？`)){try{await gradeCreate(p);}catch(e){note('建立失敗，請確認網路後再試。');return;}passSet(p);try{localStorage.removeItem(LS_KEY);}catch(e){}location.reload();return;}
@@ -2415,6 +2436,7 @@ function act(a,el){
    case 'calImport':$('#calFile').click();break;
    case 'switchPass':switchPass();break;
    case 'logout':logout();break;
+   case 'admSwitch':admSwitch();break;
    case 'passReveal':passGet().then(p=>{const e=$('#passShow');if(e)e.textContent=p||'（沒有存）';});break;
    case 'arcFind':arcFind();break;
    case 'arcAdd':if(!FB||!fbKey){note('要先連上雲端（輸入排表通行碼）才能留檔。');break;}$('#arcFile').click();break;
