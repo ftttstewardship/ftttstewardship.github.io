@@ -448,7 +448,6 @@ function migrate(){
   S.members.forEach(m=>{if(m.sick)m.sick=false;}); // 身體不適欄已移除，改用每週「隔離」
   // 本學期 7/27 那週是 W1（行政組確認）；之前不小心被改到的開始日期修回來，只修 2026 下半年的設定
   {const p=S.settings&&S.settings.post;if(p&&p.w1&&p.w1!=='2026-07-27'&&p.w1>'2026-07-01'&&p.w1<'2027-01-01'){const N=p.end?Math.floor(dayDiff(p.end,p.w1)/7)+1:0;p.w1='2026-07-27';if(N>0&&p.end<'2026-07-27')p.end='';migrateFix=true;}}
-  S.members.forEach(m=>{if(m.floor==3)m.floor=0;});
   S.members.forEach(m=>{if(m.team===undefined){m.team=m.outreach?'開展組':m.shepherd?'呼牧組':'';delete m.outreach;delete m.shepherd;}});
   S.weeks.sort((a,b)=>a.start<b.start?-1:1);
   S.weeks.forEach(pad7);
@@ -1954,7 +1953,7 @@ function parseTables(rows,fname,out){
     if(map.group!==undefined){const g=nk(get('group')).replace(/組/g,'').toUpperCase();if(/^[A-Z]$/.test(g))p.group=g;}
     if(map.life!==undefined){const x=nk(get('life'));const n=cnNum(x.replace(/^(弟兄|姊妹)?第?/,'').replace(/組.*$/,''));if(n)p.life=String(n);}
     if(map.leader!==undefined&&xlYes(get('leader')))p.leader=true;
-    if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?0:xlYes(v)?2:0;}
+    if(map.floor!==undefined){const v=get('floor');p.floor=/實習/.test(v)?1:/退/.test(v)?3:xlYes(v)?2:0;}
     for(const k of ['married','far','tpe'])if(map[k]!==undefined)p[k]=xlYes(get(k));
     if(map.hall!==undefined)p.hall=get('hall');
     if(map.room!==undefined){const v=nk(get('room')).replace(/[室房寢號]$/,'');if(v)p.room=v;}
@@ -2105,8 +2104,8 @@ function xlTemplate(){
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='學員名單範本.csv';document.body.appendChild(a);a.click();a.remove();
 }
 let rosterLife='all',rosterQ='',rosterF='';
-const RF_OPTS=[['fl','樓長'],['far','開展地遠'],['field','有開展地'],['tpe','住雙北'],['team','專項組'],['room','沒填寢室'],['t1','一期'],['t2','二期']];
-const rfHit=(m,k)=>k==='fl'?isFL(m):k==='far'?isFar(m):k==='field'?hasField(m):k==='tpe'?!!m.tpe:k==='team'?!!m.team:k==='room'?!m.room:k==='t1'?m.term==='1':k==='t2'?m.term==='2':true;
+const RF_OPTS=[['fl','樓長'],['fl3','退休樓長'],['far','開展地遠'],['field','有開展地'],['tpe','住雙北'],['team','專項組'],['room','沒填寢室'],['t1','一期'],['t2','二期']];
+const rfHit=(m,k)=>k==='fl'?isFL(m):k==='fl3'?m.floor==3:k==='far'?isFar(m):k==='field'?hasField(m):k==='tpe'?!!m.tpe:k==='team'?!!m.team:k==='room'?!m.room:k==='t1'?m.term==='1':k==='t2'?m.term==='2':true;
 function renderRoster(){
   const LN=lifeNums();if(rosterLife!=='all'&&rosterLife!=='none'&&!LN.includes(+rosterLife))rosterLife='all';
   const noLife=S.members.filter(m=>!+m.life).length;
@@ -2123,11 +2122,11 @@ function renderRosterTbl(){
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f]||'')}">`;
   let html=`<div style="font-size:12px;color:#777;margin:2px 0 6px">顯示 ${rows.length} 位。開展地空白＝開展地遠（紅字「遠」）。</div><table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>學號</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>寢室</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長'],[3,'退休樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v55';
+const APP_VER='rota-v56';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2208,7 +2207,7 @@ const HELP={
 <ul><li><b>A− ／ A＋</b>（右上角）：把整個畫面縮小／放大，每台手機、電腦各自記住自己的大小，不會影響別人。</li>
 <li><b>↶ 上一動</b>（右上角）：不小心按錯時，按一下就恢復上一個動作，可以連按好幾次往回退（每一頁都能用；電腦也可按 ⌘Z／Ctrl+Z）。重新整理頁面後就不能再往回退。</li>
 <li><b>週次選單</b>：切換要看哪一週；旁邊的框可以寫本週特殊行動。</li>
-<li><b>＋ 建立下一週</b>：每週一按一次。會沿用上週的時段設定，<b>實習樓長自動變正式、正式樓長自動取消</b>。</li>
+<li><b>＋ 建立下一週</b>：每週一按一次。會沿用上週的時段設定，<b>實習樓長自動變正式、正式樓長自動變退休</b>。</li>
 <li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
 <li><b>本週設定</b>：飯食每餐幾組（無／1組／2組）、幫廚開不開、招待哪些班、性別、特殊時間。週六、主日沒有就選「無」，表上會打 X。</li>
 <li><b>一鍵自動排</b>：照順序排飯食→幫廚→招待；也可以只排其中一項。</li>
@@ -2243,7 +2242,7 @@ const HELP={
  roster:['學員名單',`所有學員的資料，排表規則都靠這裡。
 <ul><li><b>上方分頁</b>：依生活組順序分頁，點「全部」看所有人。</li>
 <li><b>📄 匯入名單檔</b>：可一次選多個 Excel，一個檔有好幾個分頁也可以，會自己辨認（生活組分組表、A–L 飯食分組、鄰近開展、家住雙北、期別）。A–L 表的「第一／二／三階段」分頁會各自放進那個階段。</li>
-<li><b>樓長</b>：選實習樓長或正式樓長；每週「建立下一週」時實習會變正式、正式會取消。</li>
+<li><b>樓長</b>：選實習樓長、正式樓長或退休樓長；每週「建立下一週」時實習會變正式、正式會變退休。退休樓長不用灰色，招待從週二#3起才能排。</li>
 <li><b>期別</b>：依學號自動算（最新一梯＝一期，前一梯＝二期）。</li>
 <li><b>＋ 新增學員</b>、<b>刪</b>；<b>下載 Excel 範本</b>。改完自動儲存。</li></ul>`],
  settings:['設定與說明',`<ul><li><b>學期名稱、異象的經文</b>：顯示在表頭和左上角。</li>
@@ -2405,11 +2404,11 @@ function act(a,el){
    case 'rosterLife':rosterLife=el.dataset.k;renderRoster();break;
    case 'rosterF':rosterF=rosterF===el.dataset.k?'':el.dataset.k;renderRoster();break;
    case 'newWeek':{const last=S.weeks[S.weeks.length-1];
-     // 樓長每週進階：實習→正式→取消；舊的那週留下當時的樓長
+     // 樓長每週進階：實習→正式→退休；舊的那週留下當時的樓長
      if(!last.fl)last.fl=Object.fromEntries(S.members.filter(m=>m.floor==1||m.floor==2).map(m=>[m.id,+m.floor]));
      const up=S.members.filter(m=>m.floor==1).length,dn=S.members.filter(m=>m.floor==2).length;
-     S.members.forEach(m=>{if(m.floor==1)m.floor=2;else if(m.floor==2)m.floor=0;});
-     if(up||dn)note(`樓長已更新：${up} 位實習樓長改成正式樓長、${dn} 位正式樓長取消。`);
+     S.members.forEach(m=>{if(m.floor==1)m.floor=2;else if(m.floor==2)m.floor=3;});
+     if(up||dn)note(`樓長已更新：${up} 位實習樓長改成正式樓長、${dn} 位正式樓長改成退休樓長。`);
      const nw=blankWeek(addDays(last.start,7),last.cfg);nw.cfg.kitGender=Array.from({length:7},()=>['auto','auto']);S.weeks.push(nw);S.current=nw.start;save();renderWeek();if($('#tab-groups').classList.contains('on')||$('#tab-groups').offsetParent)renderGroups();break;}
    case 'delWeek':if(S.weeks.length>1)ask(`確定刪除 ${ymd(w.start)} 這一週的排表？刪除後無法復原。`).then(y=>{if(!y)return;S.weeks=S.weeks.filter(x=>x!==w);S.current=S.weeks[S.weeks.length-1].start;save();renderWeek();});break;
    case 'autoAll':runAuto('all');break;
