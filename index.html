@@ -1061,7 +1061,7 @@ function kitTable(w,o){
     for(let d=0;d<ND;d++){
       const key=`k-${d}-${t}`,ids=w.kitchen[d][t],act=kitActive(w,d,t);
       if(!act&&!ids.length){h+='<td class="x"></td>';continue;}
-      const ktm=(w.cellTime||{})[key];h+=o.td(key)+o.lock(key)+(ktm?`<div class="kline" style="justify-content:center"><span class="tm">${esc(ktm)}</span></div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="kline"><span class="g">${m?m.group:'?'}</span><span class="n">${m?rMark(id):''}${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;}).join('')
+      const ktm=(w.cellTime||{})[key];h+=o.td(key)+o.lock(key)+(ktm?`<div class="kline" style="justify-content:center"><span class="tm">${esc(ktm)}</span></div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="kline"><span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;}).join('')
         +(o.i&&ids.length<2?`<span class="ph">需${genderTxt(kitGender(o.c,d,t))}${2-ids.length}位</span>`:'')+'</td>';
     }
     h+='</tr>';
@@ -1102,7 +1102,7 @@ function signSheetHTML(w){
       const key=`k-${d}-${t}`,ids=w.kitchen[d][t];
       if(!kitActive(w,d,t)&&!ids.length){h+='<td class="x"></td>';continue;}
       const tm=(w.cellTime||{})[key];
-      h+='<td>'+(tm?`<div class="stm">${esc(tm)}</div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="sl"><span>${m?m.group:'?'}</span><span>${m?rMark(id):''}${esc(fmtName(m?m.name:''))}</span></div>`;}).join('')+'</td>';
+      h+='<td>'+(tm?`<div class="stm">${esc(tm)}</div>`:'')+ids.map(id=>{const m=MID[id];return `<div class="sl"><span>${m?m.group:'?'}</span><span>${esc(fmtName(m?m.name:''))}</span></div>`;}).join('')+'</td>';
     }
     h+='</tr>';
     const ex=t?'1548':'1028';
@@ -2078,7 +2078,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v46';
+const APP_VER='rota-v47';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
