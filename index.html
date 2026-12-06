@@ -25,7 +25,9 @@ body{margin:0;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans
 header{background:#2f3a4a;color:#fff;padding:10px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:17px;margin:0;font-weight:600}
 .rtabs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}.rtabs .b.on{background:#2f3a4a;color:#fff;border-color:#2f3a4a}
-#undoBtn{margin-left:auto;margin-right:8px;background:#fff;color:#2f3a4a;border:none;border-radius:15px;height:30px;padding:0 12px;font-weight:700;font-size:14px;cursor:pointer;flex:none}#undoBtn:disabled{opacity:.4;cursor:default}
+#zoomBox{margin-left:auto;display:flex;gap:4px;flex:none;margin-right:8px}.zb{background:#fff;color:#2f3a4a;border:none;border-radius:15px;height:30px;min-width:38px;padding:0 8px;font-weight:700;font-size:14px;cursor:pointer}
+@media print{html{zoom:1!important}}
+#undoBtn{margin-right:8px;background:#fff;color:#2f3a4a;border:none;border-radius:15px;height:30px;padding:0 12px;font-weight:700;font-size:14px;cursor:pointer;flex:none}#undoBtn:disabled{opacity:.4;cursor:default}
 #helpBtn{margin-left:8px;background:#fff;color:#2f3a4a;border:none;border-radius:50%;width:30px;height:30px;font-weight:700;font-size:16px;cursor:pointer;flex:none}
 .hbody{text-align:left;line-height:1.75;font-size:14px;color:#333;font-weight:400;max-height:60vh;overflow:auto}.hbody b{color:#2f3a4a}#cfmBody .hbody ul{padding-left:20px;margin:6px 0;color:#333}
 .brand{display:flex;flex-direction:column;gap:1px;max-width:min(560px,100%)}
@@ -259,7 +261,7 @@ table.sg .stm{font-size:11px;color:#333}
 </head>
 <body>
 <header class="noprint">
-  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span><button id="undoBtn" data-act="undo" title="恢復上一動（不小心按錯時用）" disabled>↶ 上一動</button><button id="helpBtn" data-act="help" title="這一頁怎麼用">？</button>
+  <div class="brand"><h1>管家職分・行政組</h1><div id="vision"></div></div><span id="sync" style="font-size:12px;color:#cfd6e0"></span><span id="zoomBox"><button class="zb" data-act="zoom" data-d="-1" title="縮小畫面">A−</button><button class="zb" data-act="zoom" data-d="1" title="放大畫面">A＋</button></span><button id="undoBtn" data-act="undo" title="恢復上一動（不小心按錯時用）" disabled>↶ 上一動</button><button id="helpBtn" data-act="help" title="這一頁怎麼用">？</button>
   <nav>
     <button data-tab="week" class="on">本週排表</button>
     <button data-tab="print">列印預覽</button>
@@ -465,6 +467,11 @@ async function undo(){if(!UNDO.length){note('沒有可以恢復的動作了。')
   migrate();undoSnap=undoState();
   S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();
   renderAll();undoBtn();toast('已恢復上一動');}
+// 畫面放大縮小（每台裝置各自記住）
+const ZL=[.7,.8,.9,1,1.1,1.25,1.4,1.6,1.8];
+function applyZoom(){let z=1;try{z=+localStorage.getItem('rotaZoom')||1;}catch(e){}document.documentElement.style.zoom=z===1?'':z;return z;}
+function setZoom(d){const z=applyZoom();let i=ZL.findIndex(x=>Math.abs(x-z)<.01);if(i<0)i=3;i=Math.max(0,Math.min(ZL.length-1,i+d));try{localStorage.setItem('rotaZoom',ZL[i]);}catch(e){}applyZoom();toast(`畫面大小 ${Math.round(ZL[i]*100)}%`);}
+applyZoom();
 function toast(t){let d=document.getElementById('toast');if(!d){d=document.createElement('div');d.id='toast';d.style.cssText='position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2f3a4a;color:#fff;padding:8px 18px;border-radius:20px;font-size:14px;z-index:9999;transition:opacity .4s';document.body.appendChild(d);}d.textContent=t;d.style.opacity=1;clearTimeout(d._t);d._t=setTimeout(()=>d.style.opacity=0,1600);}
 function save(){undoTrack();S.savedAt=Date.now();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){} cloudSchedule();gsSchedule();fbSchedule();}
 
@@ -2078,7 +2085,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v47';
+const APP_VER='rota-v48';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2152,7 +2159,8 @@ function renderVision(){const e=$('#vision');if(e)e.textContent=(S.settings&&S.s
 function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 const HELP={
  week:['本週排表',`每週排飯食、幫廚、招待的地方。
-<ul><li><b>↶ 上一動</b>（右上角）：不小心按錯時，按一下就恢復上一個動作，可以連按好幾次往回退（每一頁都能用；電腦也可按 ⌘Z／Ctrl+Z）。重新整理頁面後就不能再往回退。</li>
+<ul><li><b>A− ／ A＋</b>（右上角）：把整個畫面縮小／放大，每台手機、電腦各自記住自己的大小，不會影響別人。</li>
+<li><b>↶ 上一動</b>（右上角）：不小心按錯時，按一下就恢復上一個動作，可以連按好幾次往回退（每一頁都能用；電腦也可按 ⌘Z／Ctrl+Z）。重新整理頁面後就不能再往回退。</li>
 <li><b>週次選單</b>：切換要看哪一週；旁邊的框可以寫本週特殊行動。</li>
 <li><b>＋ 建立下一週</b>：每週一按一次。會沿用上週的時段設定，<b>實習樓長自動變正式、正式樓長自動取消</b>。</li>
 <li><b>刪除此週／查看上週／上週＋上上週並排</b>：刪掉建錯的週、對照前幾週避免重複。</li>
@@ -2345,6 +2353,7 @@ function clearUnlocked(w,types){
 function act(a,el){
   const w=cur();
   switch(a){
+   case 'zoom':setZoom(+el.dataset.d);break;
    case 'undo':undo();break;
    case 'help':showHelp(document.querySelector('nav .on')?.dataset.tab||'week');break;
    case 'rosterLife':rosterLife=el.dataset.k;renderRoster();break;
