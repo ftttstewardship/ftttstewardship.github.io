@@ -1940,6 +1940,17 @@ function parseRooms(rows,out){let found=0;const rec=(room,v)=>{const x=alName(v)
     if(cols)cols.forEach((h,k)=>{const end=k+1<cols.length?cols[k+1].j:h.j+3;for(let j=h.j;j<end;j++)if(cells[j])rec(h.room,cells[j]);});
   }
   return found;}
+// 專項組名單：標題列是「書報組、園藝組…」，名字列在各組底下；名字前後有 * ＝支援這個專項
+const TH=v=>{const t=nk(v).replace(/[*＊]/g,'');return TEAMS.find(x=>new RegExp('^'+x.replace('組','')+'(組)?(專項)?(\\(.*\\)|（.*）)?$').test(t))||'';};
+function parseTeams(rows,out,ctx){let found=0,cols=null;const one=/專項/.test(ctx);
+  for(const r of rows){const cells=(r||[]).map(c=>String(c||'').trim());if(!cells.some(Boolean))continue;
+    const hs=cells.map((c,j)=>{const t=TH(c);return t?{j,t}:null;}).filter(Boolean);
+    if(hs.length>=2||(hs.length===1&&one&&!cells.some((c,j)=>j!==hs[0].j&&alName(c.replace(/[*＊]/g,''))))){cols=hs;continue;}
+    if(!cols)continue;
+    cols.forEach((h,k)=>{const end=k+1<cols.length?cols[k+1].j:h.j+(cols.length>1?Math.min(...cols.slice(1).map((x,i)=>x.j-cols[i].j)):3);
+      for(let j=h.j;j<end;j++){const c=cells[j];if(!c)continue;const star=/[*＊]/.test(c),x=alName(c.replace(/[*＊]/g,''));if(!x)continue;
+        out.push(star?{name:x.name,sup:h.t,kind:'team',src:'team'}:{name:x.name,team:h.t,kind:'team',src:'team'});found++;}});}
+  return found;}
 function parseTables(rows,fname,out){
   let map=null,title='',found=0,kinds=new Set();
   for(const r of rows){
@@ -2023,7 +2034,7 @@ async function readSheets(f){
   if(/<table/i.test(t)){const d=new DOMParser().parseFromString(t,'text/html');return [...d.querySelectorAll('table')].map(tb=>{const rows=[...tb.rows].map(r=>[...r.cells].map(c=>c.textContent.trim()));rows.sheet=(tb.caption&&tb.caption.textContent.trim())||'';return rows;});}
   return [csvRows(t)];
 }
-const KIND_TXT={room:'寢室名單',grp:'A–L 飯食分組名單',life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
+const KIND_TXT={team:'專項組名單',room:'寢室名單',grp:'A–L 飯食分組名單',life:'生活組分組表',tpe:'家住雙北名單',field:'開展會所名單',term:'期別名單',roster:'學員名單'};
 async function xlImport(files){
   files=[...files];const recs=[],info={skipped:[]},fileRes=[];
   for(const f of files){
@@ -2038,6 +2049,7 @@ async function xlImport(files){
       else if(rows.some(r=>isGrpHead(r||[]))){n=parseAL(rows,recs);if(n)kinds.add('grp');}
       if(!n){const t=parseTables(rows,ctx+(useName?' '+fn:''),recs);n=t.found;t.kinds.forEach(k=>kinds.add(k));}
       if(!n&&/寢|房/.test(ctx+' '+fn)){n=parseRooms(rows,recs);if(n)kinds.add('room');}
+      if(!n){n=parseTeams(rows,recs,ctx+' '+fn);if(n)kinds.add('team');}
       if(!n){n=parseAL(rows,recs);if(n)kinds.add('grp');}
       for(let i=st0;i<recs.length;i++)if(recs[i].src==='grp')recs[i].stg=stg;
       parts.push({sn:useName?sn:'',n,kinds,stg:kinds.has('grp')?stg:0});}
@@ -2052,10 +2064,10 @@ async function xlImport(files){
   // 合併同一人
   const P=new Map();
   for(const r of recs){const k=nk(r.name);const p=P.get(k)||{roles:[]};
-    for(const [a,v] of Object.entries(r)){if(['src','kind','role','lead','stg'].includes(a)||v===''||v===undefined)continue;if(a==='group'&&r.src==='grp')continue;if(a==='name'&&p.name&&r.src!=='life')continue;p[a]=v;}
+    for(const [a,v] of Object.entries(r)){if(['src','kind','role','lead','stg'].includes(a)||v===''||v===undefined)continue;if(a==='group'&&r.src==='grp')continue;if(a==='name'&&p.name&&r.src!=='life')continue;if(a==='sup'&&p.sup){if(!p.sup.split('、').includes(v))p.sup+='、'+v;continue;}p[a]=v;}
     if(r.role)p.roles.push({u:'生'+r.life,k:r.role});
     if(r.src==='grp'){p.gs=p.gs||{};p.gs[r.stg]=r.group;if(r.lead){p.ls=p.ls||{};p.ls[r.stg]=r.lead;}}
-    p.addable=p.addable||r.src==='life'||r.src==='grp'||r.kind==='roster';P.set(k,p);}
+    p.fromTeam=p.fromTeam||r.src==='team';p.addable=p.addable||r.src==='life'||r.src==='grp'||r.kind==='roster';P.set(k,p);}
   const people=[...P.values()];
   const hasLife=recs.some(r=>r.src==='life'),hasGrp=recs.some(r=>r.src==='grp');
   const SG=[...new Set(recs.filter(r=>r.src==='grp').map(r=>r.stg))].sort((a,b)=>b-a);
@@ -2086,8 +2098,8 @@ async function xlImport(files){
   if(a==='replace'&&await confirmBox(`確定移除：${gone.slice(0,20).map(m=>esc(m.name)).join('、')}${gone.length>20?'…':''}？<br><span style="font-size:13px;color:#777">以前的排表裡他們會顯示為「(已刪除)」。</span>`,[['ok','確定移除'],['no','不要移除']])!=='ok')return;
   if(stage&&stage!==STG().cur)stgSwitch(stage,'copy');
   let n=0;const base={group:'',leader:false,floor:0,term:'',married:false,field:'',far:false,tpe:false,home:'',team:'',hall:'',sick:false,note:'',life:'',lifeSub:''};
-  for(const p of people){let m=byKey.get(nk(p.name));const d={...p};delete d.roles;delete d.addable;delete d.gs;delete d.ls;
-    if(m){delete d.name;Object.assign(m,d);}
+  for(const p of people){let m=byKey.get(nk(p.name));const d={...p};delete d.roles;delete d.addable;delete d.gs;delete d.ls;delete d.fromTeam;
+    if(m){delete d.name;Object.assign(m,d);if(p.fromTeam){m.team=p.team||'';m.sup=p.sup||'';}}
     else if(p.addable){m={id:'m'+Date.now().toString(36)+(n++),...base,gender:p.gender||'F',...d};S.members.push(m);byKey.set(nk(p.name),m);}
     p.m=m;}
   if(a==='replace'){const ids=new Set(gone.map(m=>m.id));S.members=S.members.filter(m=>!ids.has(m.id));}
@@ -2134,7 +2146,7 @@ function renderRosterTbl(){
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v57';
+const APP_VER='rota-v58';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
