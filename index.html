@@ -755,11 +755,12 @@ const TEAMS=['開展組','統計組','呼牧組','園藝組','書報組'];
 const hasField=m=>!!String(m.field||'').trim();
 const isFar=m=>!hasField(m)&&S.members.some(hasField);
 const supList=m=>String(m.sup||'').split(/[、,，\/／\s;；]+/).map(x=>x.replace(/[*＊]/g,'').trim()).filter(Boolean).map(x=>TEAMS.find(t=>x.includes(t.replace('組','')))||x);
-const teamsOf=m=>[...new Set([m.team,...supList(m)].filter(t=>TEAMS.includes(t)))]; // 專項組＋*支援的專項
+const teamsOf=m=>[...new Set([m.team,...supList(m)].filter(Boolean))]; // 專項組＋*支援的專項（任何專項都記；只有 SP_TEAMS 要排特殊組別）
+const allTeams=()=>[...new Set([...TEAMS,...S.members.flatMap(teamsOf)])];
 const isOS=m=>teamsOf(m).some(t=>t==='開展組'||t==='呼牧組');
 function teamParse(v,star){let team='';const sup=[];
   for(const it of String(v||'').split(/[、,，\/／\s;；]+/)){const st=star||/[*＊]/.test(it),nm=it.replace(/[*＊]/g,'').trim();if(!nm)continue;
-    const t=TEAMS.find(x=>nm.includes(x.replace('組','')))||nm;if(st){if(!sup.includes(t))sup.push(t);}else if(!team&&TEAMS.includes(t))team=t;}
+    const t=TEAMS.find(x=>nm.includes(x.replace('組','')))||nm;if(st){if(!sup.includes(t))sup.push(t);}else if(!team)team=t;}
   return {team,sup:sup.join('、')};}
 const HARD=msg=>({hard:true,msg}), SOFT=msg=>({hard:false,msg});
 const groupMealDays=(P,g)=>{const s=new Set();P.meals.forEach((row,d)=>row.forEach(gs=>{if(gs.includes(g))s.add(d);}));return s;};
@@ -1941,7 +1942,8 @@ function parseRooms(rows,out){let found=0;const rec=(room,v)=>{const x=alName(v)
   }
   return found;}
 // 專項組名單：標題列是「書報組、園藝組…」，名字列在各組底下；名字前後有 * ＝支援這個專項
-const TH=v=>{const t=nk(v).replace(/[*＊]/g,'');return TEAMS.find(x=>new RegExp('^'+x.replace('組','')+'(組)?(專項)?(\\(.*\\)|（.*）)?$').test(t))||'';};
+const TH=v=>{const t=nk(v).replace(/[*＊]/g,'').replace(/(\(.*\)|（.*）)$/,'');const k=TEAMS.find(x=>new RegExp('^'+x.replace('組','')+'(組)?(專項)?$').test(t));if(k)return k;
+  const g=t.replace(/專項$/,'');return /^[\u3400-\u9fff]{1,8}組$/.test(g)&&!/^(生活|飯食|輔訓|專項|分)組$|^第/.test(g)&&!GH(g)?g:'';};
 function parseTeams(rows,out,ctx){let found=0,cols=null;const one=/專項/.test(ctx);
   for(const r of rows){const cells=(r||[]).map(c=>String(c||'').trim());if(!cells.some(Boolean))continue;
     const hs=cells.map((c,j)=>{const t=TH(c);return t?{j,t}:null;}).filter(Boolean);
@@ -2135,18 +2137,18 @@ function renderRoster(){
   $('#rosterBody').innerHTML=tabs+tool+'<div id="rosterTbl"></div>';
   renderRosterTbl();
 }
-function renderRosterTbl(){
+function renderRosterTbl(){const TEAMS_ALL=allTeams();
   const h=histFor({start:'9999-12-31'});const G=groups();const q=nk(rosterQ).toUpperCase();
   const rows=S.members.filter(m=>(rosterLife==='all'||(rosterLife==='none'?!+m.life:+m.life===+rosterLife))&&(!rosterF||rfHit(m,rosterF))&&(!q||nk(m.name).toUpperCase().includes(q)||String(m.sid||'').toUpperCase().includes(q))).sort(gOrd);
   const cb=(m,f)=>`<input type="checkbox" data-mid="${m.id}" data-mf="${f}" ${m[f]?'checked':''}>`;
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f]||'')}">`;
   let html=`<div style="font-size:12px;color:#777;margin:2px 0 6px">顯示 ${rows.length} 位。開展地空白＝開展地遠（紅字「遠」）。</div><table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>學號</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>寢室</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>支援（*）</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長'],[3,'退休樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS.map(x=>[x,x])])}</td><td>${tx(m,'sup',90)}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長'],[3,'退休樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS_ALL.map(x=>[x,x])])}</td><td>${tx(m,'sup',90)}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v58';
+const APP_VER='rota-v59';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
