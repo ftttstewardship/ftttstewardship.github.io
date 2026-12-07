@@ -757,7 +757,7 @@ const isFar=m=>!hasField(m)&&S.members.some(hasField);
 const supList=m=>String(m.sup||'').split(/[、,，\/／\s;；]+/).map(x=>x.replace(/[*＊]/g,'').trim()).filter(Boolean).map(x=>TEAMS.find(t=>x.includes(t.replace('組','')))||x);
 const teamsOf=m=>[...new Set([m.team,...supList(m)].filter(Boolean))]; // 專項組＋*支援的專項（任何專項都記；只有 SP_TEAMS 要排特殊組別）
 const allTeams=()=>[...new Set([...TEAMS,...S.members.flatMap(teamsOf)])];
-const isOS=m=>teamsOf(m).some(t=>t==='開展組'||t==='呼牧組');
+const isOS=m=>teamsOf(m).some(t=>/開展|呼牧|呼召牧養/.test(t));
 function teamParse(v,star){let team='';const sup=[];
   for(const it of String(v||'').split(/[、,，\/／\s;；]+/)){const st=star||/[*＊]/.test(it),nm=it.replace(/[*＊]/g,'').trim();if(!nm)continue;
     const t=TEAMS.find(x=>nm.includes(x.replace('組','')))||nm;if(st){if(!sup.includes(t))sup.push(t);}else if(!team)team=t;}
@@ -1252,7 +1252,8 @@ function renderLookup(){
 /* ---- 輔訓分組 ---- */
 const isFL=m=>m.floor==1||m.floor==2;
 const SP_TEAMS=['書報組','園藝組','統計組','開展組','呼牧組']; // 專項組學員只放特殊組別
-const isSpM=m=>teamsOf(m).some(t=>SP_TEAMS.includes(t)); // 有*支援特殊專項的也算
+const isSpT=t=>SP_TEAMS.includes(t)||/^(書報|園藝|統計|開展|呼牧|呼召牧養)/.test(t);
+const isSpM=m=>teamsOf(m).some(isSpT); // 有*支援特殊專項的也算
 function poolOf(G,m){const sp=special().filter(g=>G.includes(g)),nm=G.filter(g=>!sp.includes(g));const P=isSpM(m)?sp:nm;return P.length?P:G;}
 // 只提醒「專項組學員放到一般組」；已經在特殊組別（例如 HIJK）的人一律視為正確，不會被自動分組搬走
 const wrongPool=(G,m)=>G.includes(m.group)&&isSpM(m)&&!poolOf(G,m).includes(m.group);
@@ -1270,7 +1271,7 @@ function renderGroups(){
   const rng=k=>{const v=G.map(g=>st[g][k]);return [Math.min(...v),Math.max(...v)];};
   const [mMin,mMax]=rng('M'),[fMin,fMax]=rng('F'),[lMin,lMax]=rng('fl');
   const opt=m=>`<select data-mid="${m.id}" data-mf="group"><option value="" ${G.includes(m.group)?'':'selected'}>未分</option>${G.map(g=>`<option value="${g}" ${m.group===g?'selected':''}>${g}</option>`).join('')}</select>`;
-  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="專項組學員應在特殊組別"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.room?` <span class="lb" style="${rclIds.has(m.id)?'outline:2px solid #e8590c;color:#8a4b00':''}">${esc(m.room)}</span>`:''}${m.team?` <span class="lb">${esc(m.team.replace('組',''))}</span>`:''}${supList(m).map(t=>` <span class="lb" title="支援">*${esc(t.replace('組',''))}</span>`).join('')}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
+  const row=m=>`<div class="gm ${m.gender}${wrongPool(G,m)?' wrong':''}" ${wrongPool(G,m)?`title="專項組學員應在特殊組別"`:''}><span class="nm">${m.leader?(m.gender==='M'?'※':'◎'):''}${esc(m.name)}${isFL(m)?' <span class="lb">樓長</span>':''}${m.room?` <span class="lb" style="${rclIds.has(m.id)?'outline:2px solid #e8590c;color:#8a4b00':''}">${esc(m.room)}</span>`:''}${m.team?` <span class="lb">${esc(m.team.replace(/組$/,''))}${m.tlead?'組長':''}</span>`:''}${supList(m).map(t=>` <span class="lb" title="支援">*${esc(t.replace('組',''))}</span>`).join('')}${rolesOf(m.id).map(k=>`<span class="rb ${RA.includes(k)?'a':''}">${RS[k]}</span>`).join('')}</span>${opt(m)}</div>`;
   const list=ms=>{const b=ms.filter(m=>m.gender==='M'),f=ms.filter(m=>m.gender==='F');return (b.length?'<div class="gsub">弟兄</div>'+b.map(row).join(''):'')+(f.length?'<div class="gsub">姊妹</div>'+f.map(row).join(''):'');};
   const sorted=S.members.slice().sort((a,b)=>(b.leader-a.leader)||(isFL(b)-isFL(a))||a.name.localeCompare(b.name,'zh-Hant'));
   let h='';
@@ -1949,9 +1950,11 @@ function parseTeams(rows,out,ctx){let found=0,cols=null;const one=/專項/.test(
     const hs=cells.map((c,j)=>{const t=TH(c);return t?{j,t}:null;}).filter(Boolean);
     if(hs.length>=2||(hs.length===1&&one&&!cells.some((c,j)=>j!==hs[0].j&&alName(c.replace(/[*＊]/g,''))))){cols=hs;continue;}
     if(!cols)continue;
+    const fi=cells.findIndex(Boolean);if(/^備註|^說明/.test(nk(cells[fi])))continue;
+    const lead=/組長/.test(cells.slice(0,cols[0].j).join(''));
     cols.forEach((h,k)=>{const end=k+1<cols.length?cols[k+1].j:h.j+(cols.length>1?Math.min(...cols.slice(1).map((x,i)=>x.j-cols[i].j)):3);
       for(let j=h.j;j<end;j++){const c=cells[j];if(!c)continue;const star=/[*＊]/.test(c),x=alName(c.replace(/[*＊]/g,''));if(!x)continue;
-        out.push(star?{name:x.name,sup:h.t,kind:'team',src:'team'}:{name:x.name,team:h.t,kind:'team',src:'team'});found++;}});}
+        out.push(star?{name:x.name,sup:h.t,kind:'team',src:'team'}:{name:x.name,team:h.t,tlead:lead||undefined,kind:'team',src:'team'});found++;}});}
   return found;}
 function parseTables(rows,fname,out){
   let map=null,title='',found=0,kinds=new Set();
@@ -2101,9 +2104,10 @@ async function xlImport(files){
   if(stage&&stage!==STG().cur)stgSwitch(stage,'copy');
   let n=0;const base={group:'',leader:false,floor:0,term:'',married:false,field:'',far:false,tpe:false,home:'',team:'',hall:'',sick:false,note:'',life:'',lifeSub:''};
   for(const p of people){let m=byKey.get(nk(p.name));const d={...p};delete d.roles;delete d.addable;delete d.gs;delete d.ls;delete d.fromTeam;
-    if(m){delete d.name;Object.assign(m,d);if(p.fromTeam){m.team=p.team||'';m.sup=p.sup||'';}}
+    if(m){delete d.name;Object.assign(m,d);if(p.fromTeam){m.team=p.team||'';m.sup=p.sup||'';m.tlead=!!p.tlead;}}
     else if(p.addable){m={id:'m'+Date.now().toString(36)+(n++),...base,gender:p.gender||'F',...d};S.members.push(m);byKey.set(nk(p.name),m);}
     p.m=m;}
+  if(people.some(p=>p.fromTeam)){const inT=new Set(people.filter(p=>p.fromTeam).map(p=>nk(p.name)));S.members.forEach(m=>{if(!inT.has(nk(m.name))){m.team='';m.sup='';m.tlead=false;}});} // 專項組名單是全部名單：不在表裡的人清掉舊的專項
   if(a==='replace'){const ids=new Set(gone.map(m=>m.id));S.members=S.members.filter(m=>!ids.has(m.id));}
   if(hasGrp){const all=new Set(SG.flatMap(GLs));setGroups([...all]);
     const n0=STG().cur,nums=SG.map(k=>k||stage),end=hasLife?stage:(nums.includes(n0)?n0:Math.max(...nums));
@@ -2144,11 +2148,11 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   const sl=(m,f,o)=>`<select data-mid="${m.id}" data-mf="${f}">${o.map(([v,l])=>`<option value="${v}" ${String(m[f])===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
   const tx=(m,f,wd)=>`<input type="text" style="width:${wd||88}px" data-mid="${m.id}" data-mf="${f}" value="${esc(m[f]||'')}">`;
   let html=`<div style="font-size:12px;color:#777;margin:2px 0 6px">顯示 ${rows.length} 位。開展地空白＝開展地遠（紅字「遠」）。</div><table class="ed"><tr><th>組</th><th>性別</th><th>姓名</th><th>學號</th><th>組長／<br>點名者※◎</th><th>樓長</th><th>期別</th><th>開展地</th><th>寢室</th><th>住雙北</th><th>家住</th><th>生活組</th><th>專項組</th><th>支援（*）</th><th>備註</th><th>招待<br>累計</th><th>幫廚<br>累計</th><th></th></tr>`;
-  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長'],[3,'退休樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS_ALL.map(x=>[x,x])])}</td><td>${tx(m,'sup',90)}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
+  for(const m of rows) html+=`<tr class="${m.gender}"><td>${sl(m,'group',[['','未分組'],...[...new Set([...G,m.group].filter(Boolean))].map(g=>[g,g])])}</td><td>${sl(m,'gender',[['M','弟兄'],['F','姊妹']])}</td><td style="${m.floor==1||m.floor==2?'background:#cfe0ff':''}">${tx(m,'name',80)}</td><td>${tx(m,'sid',70)}</td><td>${cb(m,'leader')}</td><td>${sl(m,'floor',[[0,'—'],[1,'實習樓長'],[2,'正式樓長'],[3,'退休樓長']])}</td><td>${sl(m,'term',[['','?'],['1','一期'],['2','二期']])}</td><td style="white-space:nowrap">${tx(m,'field',80)}${isFar(m)?'<b style="color:#a01010;margin-left:3px" title="沒有開展會所＝地遠">遠</b>':''}</td><td>${tx(m,'room',50)}</td><td>${cb(m,'tpe')}</td><td>${tx(m,'home',Math.max(4,String(m.home||'').length+1)*15)}</td><td>${sl(m,'life',[['','—'],...[...new Set([1,2,3,4,5,6,...lifeNums(),+m.life||1])].sort((a,b)=>a-b).map(n=>[String(n),CNN(n)])])}${tx(m,'lifeSub',22)}</td><td>${sl(m,'team',[['','—'],...TEAMS_ALL.map(x=>[x,x])])}${m.tlead&&m.team?' <span class="lb">組長</span>':''}</td><td>${tx(m,'sup',90)}</td><td>${tx(m,'note',110)}</td><td>${h.host[m.id]||0}</td><td>${h.kit[m.id]||0}</td><td><button class="b danger" data-act="delMember" data-mid="${m.id}">刪</button></td></tr>`;
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v59';
+const APP_VER='rota-v60';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
