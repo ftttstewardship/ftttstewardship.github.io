@@ -882,6 +882,7 @@ function hostIssues(c,P,d,s,id){
   const out=[];const w=c.w;const want=w.cfg.hostGender[d][s];const n=s+1;
   const rd=(w.cfg.flags.outreach&&d===3)?2:d; const sp=c.sp.includes(m.group);
   const wkFree=(w.cfg.flags.grad||w.cfg.flags.call)&&(d===5||d===6); // 畢業聚會／呼召聚會週：週末不限開展地遠
+  const far=m=>isFar(m)&&!w.cfg.flags.noProph; // 無申言訓練週：不限開展地遠近
   if(m.gender!==want) out.push(HARD(`本時段應為${genderTxt(want)}`));
   {const a=absOf(w,id);if(absHits(a,d,hostPer(s)))out.push(HARD('當天'+(ABT[a.t]||'請假')));}
   if(m.sick) out.push(HARD('身體不適'));
@@ -902,15 +903,15 @@ function hostIssues(c,P,d,s,id){
   if(want==='F'){
     if(rd===0&&sp) out.push(HARD(`週一不排${c.spStr}組`));
     if((rd===0||rd===5||rd===6)&&n===1&&m.married) out.push(HARD('已婚姊妹不排#1'));
-    if((rd===5||rd===6)&&isFar(m)&&!wkFree) out.push(HARD('開展地遠不排週末'));
-    if(rd===2&&n===5&&isFar(m)) out.push(HARD('開展地遠不排週三#5'));
+    if((rd===5||rd===6)&&far(m)&&!wkFree) out.push(HARD('開展地遠不排週末'));
+    if(rd===2&&n===5&&far(m)) out.push(HARD('開展地遠不排週三#5'));
     if(rd===4&&(n===3||n===4)&&sp&&isOS(m)) out.push(HARD(`${c.spStr}開展組／呼牧組不排週五#3#4`));
     if(rd===4&&!w.cfg.flags.noProph&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
     if(n===1&&(P.meals[d-1]?.[0]?.includes(m.group)||P.meals[d+1]?.[0]?.includes(m.group))) out.push(SOFT('#1：前後一天有早餐服事，會連兩天不在晨興'));
     if(n===4&&(P.meals[d-1]?.[1]?.includes(m.group)||P.meals[d+1]?.[1]?.includes(m.group)||P.kitchen[d-1]?.[0]?.includes(id)||P.kitchen[d+1]?.[0]?.includes(id))) out.push(SOFT('#4：前後一天有午餐服事，會連兩天不在午休'));
     if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){for(const oid of hostIds(P,6,ss)){if(oid===id)continue;const o=MID[oid];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}}
   }else{
-    if(isFar(m)&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||((rd===5||rd===6)&&!wkFree))) out.push(HARD('開展地遠不排此時段'));
+    if(far(m)&&((rd===1&&n>=7)||(rd===2&&n>=6)||rd===4||((rd===5||rd===6)&&!wkFree))) out.push(HARD('開展地遠不排此時段'));
     if(m.married&&n===8&&(rd===4||rd===5||rd===6)) out.push(HARD('已婚弟兄不排#8'));
     if(n===8&&d<=3&&P.meals[d+1][0].includes(m.group)) out.push(HARD('#8：隔天早上組別有飯食服事'));
   }
@@ -1222,7 +1223,7 @@ function cfgHTML(w){
   h+='</table></div></div><b>招待時段</b>（勾選＝有此班；可改性別與特殊時間）<table class="cfg"><tr><th></th>'+[0,1,2,3,4,5,6].map(d=>`<th>週${DAYS[d]}</th>`).join('')+'</tr>';
   for(let s=0;s<8;s++){h+=`<tr><th>#${s+1} ${HOST_TIMES[s]}</th>`;for(let d=0;d<7;d++)h+=`<td><input type="checkbox" data-cfg="hostOn.${d}.${s}" ${cfg.hostOn[d][s]?'checked':''}>${sel(`hostGender.${d}.${s}`,cfg.hostGender[d][s],[['F','姊'],['M','兄']])}<br><input type="text" style="width:70px" placeholder="特殊時間" data-cfg="hostTime.${d}.${s}" value="${esc(cfg.hostTime[d][s])}"></td>`;h+='</tr>';}
   h+=`</table><b>特殊時程</b><div style="margin:6px 0"><label><input type="checkbox" data-cfg="flags.outreach" ${cfg.flags.outreach?'checked':''}> 加強開展週（週四招待比照週三規則；週四無晚餐飯食、無下午幫廚）</label><br>
-  <label><input type="checkbox" data-cfg="flags.noProph" ${cfg.flags.noProph?'checked':''}> 無申言訓練週（沒勾＝每週都有申言訓練：週五姊妹#4#5避開三開、士林北投）</label><br>
+  <label><input type="checkbox" data-cfg="flags.noProph" ${cfg.flags.noProph?'checked':''}> 無申言訓練週（勾了：不限開展地遠近；沒勾＝每週都有申言訓練：週五姊妹#4#5避開三開、士林北投）</label><br>
   <label><input type="checkbox" data-cfg="flags.grad" ${cfg.flags.grad?'checked':''}> 畢業聚會週（週六早上；週末招待不限開展地遠）</label><br>
   <label><input type="checkbox" data-cfg="flags.call" ${cfg.flags.call?'checked':''}> 呼召聚會週（週六早上；週末招待不限開展地遠）</label><br>
   <label><input type="checkbox" data-cfg="flags.host2" ${cfg.flags.host2?'checked':''}> 招待每班 2 位（學期初用；兩位同性別、不同組，下一週會沿用，不需要時取消勾選）</label></div>
@@ -2197,7 +2198,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v62';
+const APP_VER='rota-v63';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
