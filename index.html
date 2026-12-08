@@ -641,6 +641,15 @@ function fbApply(){
   if(fbDirty||fbBusy||!idle()){fbPending=true;return;}
   fbPending=false;
   let core,weeks;try{core=JSON.parse(fbCore);weeks=fbWeeks.map(([,t])=>JSON.parse(t));}catch(e){return;}
+  let localKept=false;
+  if(fbApplied){ // 這台還沒存上去的修改不要被雲端蓋掉
+    try{const mineC={settings:S.settings,members:S.members};
+      if(fbLast['']&&!jeq(JSON.parse(fbLast['']),mineC)){core=mergeCore(JSON.parse(fbLast['']),mineC,core);localKept=true;}
+      const rw=new Map(weeks.map(w=>[w.start,w]));
+      for(const w of S.weeks){const b=fbLast[w.start]?JSON.parse(fbLast[w.start]):null;if(b&&jeq(b,w))continue;
+        if(!b){if(!rw.has(w.start)){rw.set(w.start,w);localKept=true;}continue;}
+        const r=rw.get(w.start);if(r){rw.set(w.start,merge3(b,w,r));localKept=true;}}
+      weeks=[...rw.values()].sort((a,b)=>a.start<b.start?-1:1);}catch(e){}}
   fbLast={'':fbCore};fbWeeks.forEach(([id,t])=>fbLast[id]=t);fbApplied=true;
   const before=JSON.stringify(fbDocs());
   const keep=S.current;
@@ -649,7 +658,7 @@ function fbApply(){
   S.current=S.weeks.some(w=>w.start===keep)?keep:S.weeks[S.weeks.length-1].start;
   migrate();undoSnap=undoState();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}
   if(JSON.stringify(fbDocs())!==before){const u=uiSnap();renderAll();uiRestore(u);}
-  if(migrateFix){migrateFix=false;fbSchedule();}
+  if(migrateFix||localKept){migrateFix=false;fbSchedule();}
   setSync('☁ 已和雲端同步');
 }
 function uiSnap(){return {y:window.scrollY,x:window.scrollX,sc:[...document.querySelectorAll('section.tab,.sheetwrap,.gwrap,.hbody,#rosterTbl,table')].filter(e=>e.scrollLeft||e.scrollTop).map(e=>[e.id||null,e.className,e,e.scrollLeft,e.scrollTop]),det:[...document.querySelectorAll('details')].map(d=>d.open)};}
@@ -659,6 +668,22 @@ function uiRestore(u){const ds=[...document.querySelectorAll('details')];if(ds.l
 function fbSchedule(){if(!FB||!fbKey)return;fbDirty=true;setSync('☁ 儲存中…');clearTimeout(fbTimer);fbTimer=setTimeout(fbPush,1200);}
 // 合併別人同時的修改：只把「我這台改過的部分」寫上去，其他沿用雲端最新的（避免兩台同時存檔時互相蓋掉）
 const jeq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const isObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+// 三方合併：base＝上次同步的版本，mine＝我這台，remote＝雲端最新。誰改了哪一格就用誰的；兩邊都改同一格才用我的
+function merge3(base,mine,remote){
+  if(jeq(mine,base))return remote;
+  if(jeq(remote,base)||remote===undefined&&base===undefined)return mine;
+  if(isObj(base)&&isObj(mine)&&isObj(remote)){const o={};
+    for(const k of new Set([...Object.keys(base),...Object.keys(mine),...Object.keys(remote)])){const v=merge3(base[k],mine[k],remote[k]);if(v!==undefined)o[k]=v;}
+    return o;}
+  if(Array.isArray(base)&&Array.isArray(mine)&&Array.isArray(remote)){
+    if(base.length===mine.length&&base.length===remote.length&&(base.length>=7||[...base,...mine,...remote].some(x=>x===null||typeof x==='object')))return base.map((b,i)=>merge3(b,mine[i],remote[i])); // 固定格子（7 天、8 班）逐格合併
+    if([base,mine,remote].every(a=>a.every(x=>isObj(x)&&x.id))){ // 有 id 的清單（學員）：逐人合併
+      const bm=new Map(base.map(x=>[x.id,x])),mm=new Map(mine.map(x=>[x.id,x])),out=[],seen=new Set();
+      for(const r of remote){seen.add(r.id);const b=bm.get(r.id),x=mm.get(r.id);if(b&&!x)continue;out.push(x?(b?merge3(b,x,r):x):r);}
+      for(const x of mine)if(!seen.has(x.id)&&!bm.has(x.id))out.push(x);
+      return out;}}
+  return mine;}
 function mergeCore(base,mine,remote){
   const st={...remote.settings};
   for(const k of new Set([...Object.keys(mine.settings||{}),...Object.keys(base.settings||{})])){
@@ -674,7 +699,7 @@ function mergeCore(base,mine,remote){
   const out=[];const seen=new Set();
   for(const m of remote.members||[]){seen.add(m.id);const b=bm.get(m.id),x=mm.get(m.id);
     if(b&&!x)continue;                       // 我這台刪掉了
-    if(x&&(!b||!jeq(x,b)))out.push(x);else out.push(m);}
+    if(x&&b&&!jeq(x,b))out.push(merge3(b,x,m));else if(x&&!b)out.push(x);else out.push(m);}
   for(const m of mine.members||[]){if(!seen.has(m.id)&&!bm.has(m.id))out.push(m);} // 我這台新增的
   return {settings:st,members:out};
 }
@@ -695,8 +720,14 @@ async function fbPush(){
       const js=JSON.stringify(merged);fbLast['']=js;fbCore=js;
       if(!jeq({settings:S.settings,members:S.members},merged)){S.settings=merged.settings;S.members=merged.members;reindex();try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}if(idle()){const u=uiSnap();renderAll();uiRestore(u);}}
     }
-    for(const [id,js] of Object.entries(docs)){if(id===''||fbLast[id]===js)continue;await fbRef(id).set({data:js,at:Date.now()});fbLast[id]=js;}
-    for(const id of Object.keys(fbLast)){if(!(id in docs)){await fbRef(id).delete();delete fbLast[id];}}
+    for(const [id,js] of Object.entries(docs)){if(id===''||fbLast[id]===js)continue;
+      const ref=fbRef(id),base=fbLast[id]?JSON.parse(fbLast[id]):null,mine=JSON.parse(js);let merged=mine;
+      await FB.runTransaction(async t=>{const d=await t.get(ref);const remote=d.exists?JSON.parse(d.data().data):null;
+        merged=remote&&base?merge3(base,mine,remote):mine;t.set(ref,{data:JSON.stringify(merged),at:Date.now()});});
+      const mj=JSON.stringify(merged);fbLast[id]=mj;
+      if(fbWeeks){const e=fbWeeks.find(x=>x[0]===id);if(e)e[1]=mj;else fbWeeks.push([id,mj]);}
+      if(mj!==js){const i=S.weeks.findIndex(w=>w.start===id);if(i>=0){S.weeks[i]=merged;try{localStorage.setItem(LS_KEY,JSON.stringify(S));}catch(e){}if(idle()){const u=uiSnap();renderAll();uiRestore(u);}}}}
+    for(const id of Object.keys(fbLast)){if(!(id in docs)){await fbRef(id).delete();delete fbLast[id];if(fbWeeks)fbWeeks=fbWeeks.filter(x=>x[0]!==id);}}
     fbNew=false;
     setSync('☁ 已存到雲端（大家都看得到）');
   }catch(e){fbDirty=true;setSync('☁ 儲存失敗，稍後會再試');setTimeout(fbSchedule,10000);}
@@ -2152,7 +2183,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v60';
+const APP_VER='rota-v61';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
