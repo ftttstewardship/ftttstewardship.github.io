@@ -66,7 +66,7 @@ td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 c
 .pkmode{flex-basis:100%;display:flex;gap:6px;align-items:center;background:#fffbe6;border:calc(1px / var(--z,1)) solid #e0b100;border-radius:6px;padding:4px 8px;font-weight:600}
 #arcView{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center}
 #arcView.hidden{display:none}
-#arcPane img{max-width:100%;display:block;margin:0 auto}
+#arcPane img{max-width:100%;display:block;margin:0 auto}table.arcT{border-collapse:collapse;font-size:12px;margin-bottom:12px;background:#fff}table.arcT td{border:calc(1px / var(--z,1)) solid #bbb;padding:2px 5px;white-space:pre-wrap;vertical-align:top}
 #arcPane iframe{width:100%;height:calc(75vh / var(--z,1));border:none;background:#fff}
 table.arc{border-collapse:collapse;background:var(--card);width:100%;font-size:13.5px;margin-bottom:10px}
 table.arc th,table.arc td{border:calc(1px / var(--z,1)) solid #ddd;padding:4px 6px;text-align:left}
@@ -905,7 +905,7 @@ function hostIssues(c,P,d,s,id){
     if((rd===5||rd===6)&&isFar(m)&&!wkFree) out.push(HARD('開展地遠不排週末'));
     if(rd===2&&n===5&&isFar(m)) out.push(HARD('開展地遠不排週三#5'));
     if(rd===4&&(n===3||n===4)&&sp&&isOS(m)) out.push(HARD(`${c.spStr}開展組／呼牧組不排週五#3#4`));
-    if(rd===4&&w.cfg.flags.prophesy&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
+    if(rd===4&&!w.cfg.flags.noProph&&(n===4||n===5)&&/三開|士林|北投/.test(m.field||'')) out.push(HARD('申言訓練#4#5避開三開、士林北投'));
     if(n===1&&(P.meals[d-1]?.[0]?.includes(m.group)||P.meals[d+1]?.[0]?.includes(m.group))) out.push(SOFT('#1：前後一天有早餐服事，會連兩天不在晨興'));
     if(n===4&&(P.meals[d-1]?.[1]?.includes(m.group)||P.meals[d+1]?.[1]?.includes(m.group)||P.kitchen[d-1]?.[0]?.includes(id)||P.kitchen[d+1]?.[0]?.includes(id))) out.push(SOFT('#4：前後一天有午餐服事，會連兩天不在午休'));
     if(d===6&&n<=4&&m.hall) for(let ss=0;ss<4;ss++){for(const oid of hostIds(P,6,ss)){if(oid===id)continue;const o=MID[oid];if(o&&o.hall===m.hall)out.push(SOFT(`週日與${o.name}同會所`));}}
@@ -1163,9 +1163,8 @@ function hostTable(w,o){
       const key=`h-${d}-${s}`,ids=hostIds(w,d,s),id=ids[0];
       if(!hostActive(w,d,s)&&!id){let n=1;while(s+n<8&&!hostActive(w,d,s+n)&&!hostIds(w,d,s+n).length){skip.add(d+'-'+(s+n));n++;}h+=`<td class="x" rowspan="${n}"></td>`;continue;}
       const g=w.cfg.hostGender[d][s],cls=[];
-      if(d===0&&s<=3&&g==='F')cls.push('orange'); if(d>=5)cls.push('blue');
       const tm=(w.cellTime||{})[key]||w.cfg.hostTime[d][s],cap=hostCap(w);
-      const line=(id,k)=>{const m=MID[id];return `<div class="hline">${tm&&!k&&cap<2?`<span class="tm">${esc(tm)}</span>`:''}<span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
+      const line=(id,k)=>{const m=MID[id];return `${tm&&!k&&cap<2?`<div class="hline" style="justify-content:center"><span class="tm">${esc(tm)}</span></div>`:''}<div class="hline"><span class="g">${m?m.group:'?'}</span><span class="n">${esc(fmtName(m?m.name:'(已刪除)'))}</span></div>`;};
       h+=o.td(key,cls.join(' '))+o.lock(key)+(tm&&cap>1&&id?`<div class="hline" style="justify-content:center"><span class="tm">${esc(tm)}</span></div>`:'')+(id
         ?ids.map(line).join('')+(o.i&&ids.length<cap?`<span class="ph">需${genderTxt(g)}${cap-ids.length}位</span>`:'')
         :(o.i?`<span class="ph">${tm?esc(tm)+' ':''}${genderTxt(g)}${cap>1?'2位':''}</span>`:(tm?`<span class="tm">${esc(tm)}</span>`:'')))+'</td>';
@@ -1223,7 +1222,7 @@ function cfgHTML(w){
   h+='</table></div></div><b>招待時段</b>（勾選＝有此班；可改性別與特殊時間）<table class="cfg"><tr><th></th>'+[0,1,2,3,4,5,6].map(d=>`<th>週${DAYS[d]}</th>`).join('')+'</tr>';
   for(let s=0;s<8;s++){h+=`<tr><th>#${s+1} ${HOST_TIMES[s]}</th>`;for(let d=0;d<7;d++)h+=`<td><input type="checkbox" data-cfg="hostOn.${d}.${s}" ${cfg.hostOn[d][s]?'checked':''}>${sel(`hostGender.${d}.${s}`,cfg.hostGender[d][s],[['F','姊'],['M','兄']])}<br><input type="text" style="width:70px" placeholder="特殊時間" data-cfg="hostTime.${d}.${s}" value="${esc(cfg.hostTime[d][s])}"></td>`;h+='</tr>';}
   h+=`</table><b>特殊時程</b><div style="margin:6px 0"><label><input type="checkbox" data-cfg="flags.outreach" ${cfg.flags.outreach?'checked':''}> 加強開展週（週四招待比照週三規則；週四無晚餐飯食、無下午幫廚）</label><br>
-  <label><input type="checkbox" data-cfg="flags.prophesy" ${cfg.flags.prophesy?'checked':''}> 申言訓練週（週五姊妹#4#5避開三開、士林北投）</label><br>
+  <label><input type="checkbox" data-cfg="flags.noProph" ${cfg.flags.noProph?'checked':''}> 無申言訓練週（沒勾＝每週都有申言訓練：週五姊妹#4#5避開三開、士林北投）</label><br>
   <label><input type="checkbox" data-cfg="flags.grad" ${cfg.flags.grad?'checked':''}> 畢業聚會週（週六早上；週末招待不限開展地遠）</label><br>
   <label><input type="checkbox" data-cfg="flags.call" ${cfg.flags.call?'checked':''}> 呼召聚會週（週六早上；週末招待不限開展地遠）</label><br>
   <label><input type="checkbox" data-cfg="flags.host2" ${cfg.flags.host2?'checked':''}> 招待每班 2 位（學期初用；兩位同性別、不同組，下一週會沿用，不需要時取消勾選）</label></div>
@@ -1667,7 +1666,18 @@ async function arcOpen(id,dl){const a=ARC().find(x=>x.id===id);if(!a)return;if(!
   if(arcURL)URL.revokeObjectURL(arcURL);arcURL=URL.createObjectURL(b);
   if(dl){const l=document.createElement('a');l.href=arcURL;l.download=a.name;document.body.appendChild(l);l.click();l.remove();return;}
   $('#arcTitle').textContent=(a.week?(wkLbl(a.week)||ymd(a.week))+'　':'')+a.name;const dlk=$('#arcDl');dlk.href=arcURL;dlk.download=a.name;
-  $('#arcPane').innerHTML=/^image\//.test(a.type)?`<img src="${arcURL}">`:/pdf|html|text/.test(a.type)?`<iframe src="${arcURL}"></iframe>`:`<div style="padding:30px;text-align:center">這種檔案不能直接預覽，請按右上「下載」。</div>`;
+  const P=$('#arcPane'),isX=/sheet|excel/.test(a.type)||/\.xlsx$/i.test(a.name);
+  if(/^image\//.test(a.type))P.innerHTML=`<img src="${arcURL}">`;
+  else if(isX){P.innerHTML='<div style="padding:20px;text-align:center">讀取中…</div>';
+    try{const sh=await xlsxSheets(await b.arrayBuffer());P.innerHTML=sh.map(rows=>{
+      const rs=rows.map(r=>(r||[]).map(c=>String(c??'').trim()));while(rs.length&&!rs[rs.length-1].some(Boolean))rs.pop();
+      const nc=Math.max(0,...rs.map(r=>{let k=r.length;while(k&&!r[k-1])k--;return k;}));if(!rs.length||!nc)return '';
+      return `${sh.length>1?`<h4 style="margin:10px 0 4px">${esc(rows.sheet||'')}</h4>`:''}<table class="arcT">${rs.map(r=>`<tr>${Array.from({length:nc},(_,j)=>`<td>${esc(r[j]||'')}</td>`).join('')}</tr>`).join('')}</table>`;}).join('')||'<div style="padding:30px;text-align:center">這個檔案是空的。</div>';}
+    catch(e){P.innerHTML='<div style="padding:30px;text-align:center">這種檔案不能直接預覽，請按右上「下載」。</div>';}}
+  else if(/pdf/.test(a.type))P.innerHTML=`<div style="text-align:center;margin:4px 0 8px"><a class="b primary" href="${arcURL}" target="_blank">在新視窗打開（看全部頁面）</a></div><iframe src="${arcURL}"></iframe>`;
+  else if(/html|text/.test(a.type)){P.innerHTML=`<iframe src="${arcURL}"></iframe>`;const f=P.querySelector('iframe');
+    f.onload=()=>{try{const d=f.contentDocument,e=d.documentElement,W=f.clientWidth;if(e.scrollWidth>W+2)e.style.zoom=W/e.scrollWidth;f.style.height=Math.ceil(e.getBoundingClientRect().height*(+e.style.zoom||1)+20)+'px';}catch(x){}};}
+  else P.innerHTML=`<div style="padding:30px;text-align:center">這種檔案不能直接預覽，請按右上「下載」。</div>`;
   $('#arcView').classList.remove('hidden');}
 async function arcDel(id){const A=ARC(),a=A.find(x=>x.id===id);if(!a)return;
   if(await confirmBox(`刪除留檔「${esc(a.name)}」？刪除後無法復原。`,[['ok','確定刪除'],['no','取消']])!=='ok')return;
@@ -1886,6 +1896,10 @@ function openPrint(html,more){
   d.querySelectorAll('script').forEach(x=>x.remove());
   let box=document.getElementById('printOnly');if(!box){box=document.createElement('div');box.id='printOnly';document.body.appendChild(box);}
   box.innerHTML=`<style>@media print{${extra}}</style>`+d.body.innerHTML;
+  {const H=document.documentElement,zs=H.style.zoom;H.style.zoom='';box.style.cssText='display:block;position:absolute;left:-30000px;top:0;width:194mm';
+   const mm=document.createElement('div');mm.style.height='277mm';box.appendChild(mm);const A4=mm.offsetHeight;mm.remove();
+   box.querySelectorAll('.sheet').forEach(sh=>{sh.style.zoom='';const h=sh.offsetHeight,W=box.clientWidth,sw=sh.scrollWidth,k=Math.min(1,A4/h,W/sw);if(k<1)sh.style.zoom=(k*0.98).toFixed(3);}); // 飯食寫名字變長時縮到一張 A4
+   box.style.cssText='';H.style.zoom=zs;}
   const t0=document.title;document.title=d.title||t0;document.body.classList.add('printing');
   const done=()=>{document.body.classList.remove('printing');box.innerHTML='';document.title=t0;window.removeEventListener('afterprint',done);};
   window.addEventListener('afterprint',done);
@@ -2183,7 +2197,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v61';
+const APP_VER='rota-v62';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2360,6 +2374,7 @@ function renderPicker(){
   let {title,cands}=candidatesFor(w,c,t,d,i,sel);
   const person=t!=='m'||PK.names;
   if(person&&PK.rf){const hs=roleHolders(PK.rf);cands=cands.filter(x=>hs.has(x.v)||sel.includes(x.v));}
+  if(t==='k'&&/^[MF]$/.test(w.cfg.kitGender[d][i]))cands=cands.filter(x=>!x.wg||sel.includes(x.v)); // 固定弟兄／姊妹：只列這個性別
   if(person)cands=cands.slice().sort((a,b)=>{const ma=MID[a.v],mb=MID[b.v];return ma&&mb?gOrd(ma,mb):0;});
   const nBad=cands.filter(x=>x.iss.length).length;
   const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
@@ -2473,7 +2488,7 @@ function act(a,el){
    case 'autoKit':runAuto('k');break;
    case 'autoHosts':runAuto('h');break;
    case 'pkStop':askStop=true;closePicker();break;
-   case 'clear':ask('清除所有沒有鎖定的格子？').then(y=>{if(!y)return;clearUnlocked(w,['m','k','h']);save();renderWeek();});break;
+   case 'clear':ask('清除所有沒有鎖定的格子？').then(y=>y&&ask('確定真的要清除嗎？\n飯食、幫廚、招待所有沒鎖定的格子都會清空。（清錯了可以按「↶ 上一動」復原）')).then(y=>{if(!y)return;clearUnlocked(w,['m','k','h']);save();renderWeek();});break;
    case 'unlock':w.locks={};save();renderWeek();break;
    case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)});save();renderWeek();break;
    case 'unpublish':w.published=null;save();renderWeek();break;
