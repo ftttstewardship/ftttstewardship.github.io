@@ -62,7 +62,7 @@ table.host th.lbl{width:76px;font-size:11.5px} table.host td,table.host th:not(.
 td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 calc(50% - .6px),#222 calc(50% + .6px),transparent calc(50% + .6px))}
 .pair{display:flex;justify-content:space-around;font-weight:600}
 .note{color:#d00;font-size:10px}
-.nms{font-size:10px;line-height:1.3;font-weight:600;text-align:left;width:max-content;margin:0;padding:0 3px}.nms>div{display:grid;grid-template-columns:repeat(3,max-content);column-gap:4px;justify-content:start}.nms>div+div{margin-top:2px}.nms span{white-space:nowrap}
+.nms{font-size:12px;line-height:1.35;font-weight:600;text-align:left;width:max-content;margin:0;padding:0 3px}.nms>div{display:grid;grid-template-columns:repeat(3,max-content);column-gap:4px;justify-content:start}.nms>div+div{margin-top:2px}.nms span{white-space:nowrap}
 .pkmode{flex-basis:100%;display:flex;gap:6px;align-items:center;background:#fffbe6;border:calc(1px / var(--z,1)) solid #e0b100;border-radius:6px;padding:4px 8px;font-weight:600}
 #arcView{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center}
 #arcView.hidden{display:none}
@@ -2201,7 +2201,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v66';
+const APP_VER='rota-v67';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
