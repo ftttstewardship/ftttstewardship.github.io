@@ -66,6 +66,9 @@ td.x{background:linear-gradient(to top right,transparent calc(50% - .6px),#222 c
 .pkmode{flex-basis:100%;display:flex;gap:6px;align-items:center;background:#fffbe6;border:calc(1px / var(--z,1)) solid #e0b100;border-radius:6px;padding:4px 8px;font-weight:600}
 #arcView{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center}
 #arcView.hidden{display:none}
+#arcView .pbox{background:#fff;border-radius:12px;width:min(1100px,calc(96vw / var(--z,1)));height:calc(92vh / var(--z,1));display:flex;flex-direction:column;overflow:hidden}
+#arcView .phead{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:calc(1px / var(--z,1)) solid #eee;font-weight:600;flex:none}
+#arcView .pbody{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:10px;touch-action:pan-x pan-y pinch-zoom}
 #arcPane img{max-width:100%;display:block;margin:0 auto}table.arcT{border-collapse:collapse;font-size:12px;margin-bottom:12px;background:#fff}table.arcT td{border:calc(1px / var(--z,1)) solid #bbb;padding:2px 5px;white-space:pre-wrap;vertical-align:top}
 #arcPane iframe{width:100%;height:calc(75vh / var(--z,1));border:none;background:#fff}
 table.arc{border-collapse:collapse;background:var(--card);width:100%;font-size:13.5px;margin-bottom:10px}
@@ -2198,7 +2201,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v63';
+const APP_VER='rota-v64';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
