@@ -260,6 +260,11 @@ table.sg .stm{font-size:11px;color:#333}
 .fp .fsm{font-size:7.5pt;line-height:1.35}.fp .fcx{padding:1.5mm 2.5mm;gap:0;justify-content:space-evenly}.fp .fcb,.fp .fce{justify-content:space-evenly}.fp .fce .fk{flex:0 0 auto}.fp .fce .fk th,.fp .fce .fk td{font-size:9pt;height:6mm}.fp .fce .fl{font-size:9.5pt}.fp .fcb .fl{font-size:10.5pt}.fp .fcb .ft{font-size:13pt}.fp .fcb .fsm{font-size:8.5pt}.fp .fcb .fk th,.fp .fcb .fk td{font-size:10pt;height:7.5mm}.fp .fcx .fl{font-size:8.5pt;line-height:1.38}.fp .fcx .fsm{font-size:6.5pt;line-height:1.25}
 .fbl{display:inline-block;border-bottom:1px solid #000;height:1em;vertical-align:-2px}
 .fdoc{font-size:11pt;line-height:1.7}.fdoc h3{font-size:12pt;margin:3mm 0 1mm}.fdoc p{margin:0 0 1mm}
+.fv2{display:flex;flex-direction:column;height:100%}.fvw{flex:1;position:relative;border-bottom:1px dashed #888}.fvw+.fvw{border-bottom:none}
+.fv{position:absolute;left:7.8mm;top:0;width:139mm;height:182mm;transform-origin:0 0;transform:translateX(178.4mm) rotate(90deg) scale(.98);margin-top:1.6mm;font-size:6.2mm;color:#000}
+.fvc{position:absolute;box-sizing:border-box;border:.35mm solid #000;margin:-.175mm;display:flex;align-items:center;justify-content:center}
+.fvt{writing-mode:vertical-rl;line-height:1.15;letter-spacing:.05em}.fvtop{position:absolute;top:4mm;right:5mm}.fvr .fvtop{right:4mm}
+.fvg{position:absolute;width:6.6mm;text-align:center;line-height:1;transform:translateX(-50%)}
 .fcut{text-align:center;color:#666;margin:8mm 0 4mm;white-space:nowrap;overflow:hidden}
 .f2c{display:grid;grid-template-columns:1fr 1.4fr;gap:4mm;font-size:7.5pt;line-height:1.4;margin-top:2mm}
 @page{size:A4;margin:8mm}
@@ -1707,8 +1712,21 @@ const FORMS=[
   <table class="ftb" style="--rh:22mm"><tr><th style="width:16%">行程＼日期</th><th>　月　日（五）</th><th>　月　日（六）</th><th>　月　日（日）</th></tr>
   ${['上午','下午','晚上','聯絡人','連絡電話','聯絡地址'].map((t,i)=>`<tr${i>2?' style="--rh:12mm"':''}><th>${t}</th><td></td><td></td><td></td></tr>`).join('')}</table>
   <div class="fdoc" style="font-size:12pt;line-height:2.6;margin-top:6mm"><div>核准簽名：　輔訓${fL(40)}　　施訓者${fL(40)}</div><div>（核准日期）　　　${fL(40)}　　　　　${fL(40)}</div></div>`},
- {name:'不跑步／搭乘電梯／替代款皮鞋申請表',per:'每頁 2 張',html:()=>fGrid(`<div class="ft" style="font-size:14pt">訓練學員　${fBox}不跑步　${fBox}搭乘電梯　${fBox}替代款皮鞋　申請表</div>
-  <table class="fk fk2"><tr><th>生活組</th><td>第　　　生活組</td></tr>${['座號','姓名','事由','起訖日期','輔訓簽名','教師簽名'].map(t=>`<tr><th>${t}</th><td></td></tr>`).join('')}</table>`,1,2)},
+ {name:'不跑步／搭乘電梯／替代款皮鞋／上課使用電子產品申請表',per:'每頁 2 張（直式，橫放）',html:()=>{
+  const c=(x,y,w,h,t='',cls='')=>`<div class="fvc ${cls}" style="left:${x}mm;top:${y}mm;width:${w}mm;height:${h}mm">${t}</div>`;
+  const g=(x,y,t)=>`<span class="fvg" style="left:${x}mm;top:${y}mm">${t}</span>`;
+  const col=(x,y0,dy,str)=>[...str].map((ch,k)=>g(x,y0+k*dy,ch)).join('');
+  const one=`<div class="fvw"><div class="fv">
+   ${c(0,0,21.1,25.9,'<span class="fvt" style="height:2.1em">輔訓簽名</span>')}${c(0,25.9,21.1,63.6)}${c(0,89.5,21.1,24.9,'<span class="fvt" style="height:2.1em">教師簽名</span>')}${c(0,114.4,21.1,67.6)}
+   ${c(21.1,0,18.2,182,'<span class="fvt fvtop">起訖日期：</span>')}
+   ${c(39.3,0,37.7,182,'<span class="fvt fvtop">事由：</span>','fvr')}
+   ${c(77,0,20.9,49.9,'<span class="fvt" style="position:absolute;top:4.5mm">第</span><span class="fvt" style="position:absolute;top:26mm">生活組</span>')}${c(77,49.9,20.9,18.5,'<span class="fvt">座號</span>')}${c(77,68.4,20.9,46.3)}${c(77,114.7,20.9,20,'<span class="fvt">姓名</span>')}${c(77,134.7,20.9,47.3)}
+   ${c(97.9,0,41.1,182)}
+   ${col(115,4.5,16.5,'訓練學員')}
+   ${col(126,72,7.3,'□不跑步')}${col(118.5,72,7.3,'□搭乘電梯')}${col(111,72,7.3,'□替代款皮鞋')}${col(103.5,72,7.3,'□上課使用電子產品')}
+   ${col(115,145,12.5,'申請表')}
+  </div></div>`;
+  return `<div class="fv2">${one}${one}</div>`;}},
  {name:'課程錄音申請表',per:'每頁 10 張',html:()=>fGrid(`<div class="ft">課程錄音申請表</div><table class="fk"><tr><th>姓名</th><td></td><th>生活大組</th><td></td></tr><tr><th>電子信箱</th><td colspan="3"></td></tr><tr><th>課程名稱</th><td colspan="3"></td></tr></table>
   <div class="fl">申請原因：${fBox}缺課，日期（時間）${fL(30)}</div><div class="fl fi">　　　原因${fL(48)}</div><div class="fl fi">${fBox}複習</div>
   <table class="fk"><tr><th>輔訓簽名</th><td></td><th>電氣組輔訓簽名</th><td></td></tr></table>`,2,5,'fce')},
@@ -2312,7 +2330,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v71';
+const APP_VER='rota-v72';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
