@@ -2201,7 +2201,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v67';
+const APP_VER='rota-v68';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2378,7 +2378,7 @@ function renderPicker(){
   let {title,cands}=candidatesFor(w,c,t,d,i,sel);
   const person=t!=='m'||PK.names;
   if(person&&PK.rf){const hs=roleHolders(PK.rf);cands=cands.filter(x=>hs.has(x.v)||sel.includes(x.v));}
-  if(t==='k'&&/^[MF]$/.test(w.cfg.kitGender[d][i]))cands=cands.filter(x=>!x.wg||sel.includes(x.v)); // 固定弟兄／姊妹：只列這個性別
+  if((t==='k'&&/^[MF]$/.test(w.cfg.kitGender[d][i]))||(t==='h'&&/^[MF]$/.test(w.cfg.hostGender[d][i])))cands=cands.filter(x=>!x.wg||sel.includes(x.v)); // 指定弟兄／姊妹：只列這個性別（幫廚、招待）
   if(person)cands=cands.slice().sort((a,b)=>{const ma=MID[a.v],mb=MID[b.v];return ma&&mb?gOrd(ma,mb):0;});
   const nBad=cands.filter(x=>x.iss.length).length;
   const chips=person?`<div class="pkchips">${[['','全部'],['ld',RF_TXT.ld],['hp',RF_TXT.hp]].map(([k,l])=>`<button class="b ${PK.rf===k?'on':''}" data-act="pkRf" data-rf="${k}">${l}</button>`).join('')}${PK.names&&PK.rf?'<button class="b" data-act="pkAddAll">全部加入</button>':''}</div>`:'';
