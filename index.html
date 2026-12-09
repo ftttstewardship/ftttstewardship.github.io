@@ -246,6 +246,22 @@ table.sg th.v{writing-mode:vertical-rl;letter-spacing:2px;font-size:14px}
 table.sg td.ex{font-size:12px;text-align:left;padding:0 2px;line-height:1.3;vertical-align:middle}
 table.sg .sl{display:flex;justify-content:space-between;padding:0 6px;font-size:14px;line-height:2.4}
 table.sg .stm{font-size:11px;color:#333}
+.fp{width:194mm;height:279mm;position:relative;overflow:hidden;background:#fff;color:#000;box-sizing:border-box}.fp+.fp{break-before:page}
+.fin{width:100%;height:100%;box-sizing:border-box}.fp.land .fin{position:absolute;top:0;left:194mm;width:279mm;height:194mm;transform-origin:0 0;transform:rotate(90deg)}
+.fpv{zoom:.62;display:inline-block;box-shadow:0 1px 6px rgba(0,0,0,.25);margin:4px 0 30px}@media(max-width:700px){.fpv{zoom:.42}}
+.fp .fh{text-align:center;font-size:16pt;margin:0 0 4mm}.fp .fh3{font-size:12pt;margin:4mm 0 2mm}
+.ftb{width:100%;border-collapse:collapse;table-layout:fixed}.ftb th,.ftb td{border:1px solid #000;height:var(--rh);padding:1px 3px;text-align:center;font-size:10pt;box-sizing:border-box}.ftb th{background:#eee;font-weight:600}
+.fsm2 th,.fsm2 td{font-size:8pt;padding:0 1px}.fex td,.fexc{color:#555;font-size:9pt}
+.fgrid{display:grid;width:100%;height:100%}.fcard{border:1px dashed #888;padding:2.5mm 3mm;display:flex;flex-direction:column;gap:.8mm;overflow:hidden;box-sizing:border-box;min-height:0}
+.fp .ft{text-align:center;font-weight:700;font-size:11pt}
+.fk{width:100%;border-collapse:collapse;flex:1}.fk th,.fk td{border:1px solid #000;padding:0 2px;font-size:8.5pt;text-align:left}.fk th{white-space:nowrap;font-weight:600;background:#f2f2f2;width:1%}
+.fk2 th{width:22%;font-size:12pt}.fk2 td{font-size:12pt}
+.fp .fl{font-size:9pt;line-height:1.5;white-space:nowrap}.fp .fi{padding-left:5mm}
+.fp .fsm{font-size:7.5pt;line-height:1.35}.fp .fcx{padding:1.5mm 2.5mm;gap:0;justify-content:space-evenly}.fp .fcb,.fp .fce{justify-content:space-evenly}.fp .fce .fk{flex:0 0 auto}.fp .fce .fk th,.fp .fce .fk td{font-size:9pt;height:6mm}.fp .fce .fl{font-size:9.5pt}.fp .fcb .fl{font-size:10.5pt}.fp .fcb .ft{font-size:13pt}.fp .fcb .fsm{font-size:8.5pt}.fp .fcb .fk th,.fp .fcb .fk td{font-size:10pt;height:7.5mm}.fp .fcx .fl{font-size:8.5pt;line-height:1.38}.fp .fcx .fsm{font-size:6.5pt;line-height:1.25}
+.fbl{display:inline-block;border-bottom:1px solid #000;height:1em;vertical-align:-2px}
+.fdoc{font-size:11pt;line-height:1.7}.fdoc h3{font-size:12pt;margin:3mm 0 1mm}.fdoc p{margin:0 0 1mm}
+.fcut{text-align:center;color:#666;margin:8mm 0 4mm;white-space:nowrap;overflow:hidden}
+.f2c{display:grid;grid-template-columns:1fr 1.4fr;gap:4mm;font-size:7.5pt;line-height:1.4;margin-top:2mm}
 @page{size:A4;margin:8mm}
 #printOnly{display:none}
 @media print{body.printing>*:not(#printOnly){display:none!important}body.printing #printOnly{display:block!important}}
@@ -275,6 +291,7 @@ table.sg .stm{font-size:11px;color:#333}
     <button data-tab="acts">特殊行動排法</button>
     <button data-tab="arc">學期留檔</button>
     <button data-tab="handover">交接職責</button>
+    <button data-tab="forms">表單列印</button>
     <button data-tab="roster">學員名單</button>
     <button data-tab="settings">設定與說明</button>
   </nav>
@@ -351,6 +368,7 @@ table.sg .stm{font-size:11px;color:#333}
 <input type="file" id="arcFile" multiple style="display:none">
 <div id="arcView" class="hidden noprint"><div class="pbox"><div class="phead"><span id="arcTitle" style="flex:1"></span><a class="b" id="arcDl" download>下載</a><button class="b" data-act="arcClose">關閉</button></div><div class="pbody" id="arcPane"></div></div></div>
 <section class="tab noprint" id="tab-handover"><div class="ho" id="hoBody"></div></section>
+<section class="tab noprint" id="tab-forms"><div class="ho" id="fmBody"></div></section>
 <section class="tab noprint" id="tab-roster">
   <div class="bar">
     <button class="b primary" data-act="addMember">＋ 新增學員</button>
@@ -1621,6 +1639,99 @@ function hoPrintDoc(){
   const rows=h.forms.map((f,i)=>`<tr><td>${esc(f.cat)}</td><td class="l">${esc(f.name)}</td><td>${esc(f.qty)}</td><td></td><td>${esc(f.place)}</td><td>${esc(f.note)}</td></tr>`).join('');
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>行政組交接職責</title><style>${css}\nbody{background:#fff;padding:0 6mm}.doc{white-space:pre-wrap;line-height:1.8;font-size:13.5px}</style></head><body><h2 style="text-align:center">行政組</h2><div class="doc">${esc(h.text)}</div><h3 style="text-align:center;break-before:page">行政組各類表單確認</h3><table class="fm"><tr><th>類別</th><th>項目</th><th>每週列印數量</th><th>確認</th><th>儲放位置</th><th>備註</th></tr>${rows}</table><script>setTimeout(()=>window.print(),400)<\/script></body></html>`;
 }
+/* ---- 各項表單列印（14 張空白表單，A4） ---- */
+const fL=(w)=>`<span class="fbl" style="width:${w}mm"></span>`;
+const fBox='☐';
+const fPage=(inner,land)=>`<div class="fp${land?' land':''}"><div class="fin">${inner}</div></div>`;
+const fGrid=(card,cols,rows,cls='')=>`<div class="fgrid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${Array(cols*rows).fill(`<div class="fcard ${cls}">${card}</div>`).join('')}</div>`;
+const fTbl=(heads,ex,n,opt={})=>{const w=opt.w||[];const num=opt.num;
+  const hd=`<tr>${heads.map((h,i)=>`<th${w[i]?` style="width:${w[i]}"`:''}>${h}</th>`).join('')}</tr>`;
+  const exr=ex.map(r=>`<tr class="fex">${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+  const bl=Array.from({length:n},(_,i)=>`<tr>${heads.map((h,j)=>`<td>${num&&j===0?i+1:''}</td>`).join('')}</tr>`).join('');
+  return `<table class="ftb" style="--rh:${opt.rh||9}mm">${hd}${exr}${bl}</table>`;};
+const FORMS=[
+ {name:'物品保管及轉交表',per:'每頁 8 張',html:()=>fGrid(`<div class="ft">物品保管及轉交表</div><table class="fk">
+  <tr><th>物品寄放人</th><td></td><th>預計領取人</th><td></td></tr>
+  <tr><th>手機</th><td></td><th>手機</th><td></td></tr>
+  <tr><th>寄放時間</th><td colspan="3">　　月　　日　　時　　分</td></tr>
+  <tr><th>物品名稱</th><td colspan="3"></td></tr>
+  <tr><th>填表當班招待</th><td colspan="3">(#　　)</td></tr>
+  <tr><th>實際領取人</th><td colspan="3"></td></tr>
+  <tr><th>領取時間</th><td colspan="3">　　月　　日　　時　　分</td></tr>
+  <tr><th>領取當班招待</th><td colspan="3"></td></tr></table><div class="fsm">＊此表保留十日，由當天末班招待處理丟棄。</div>`,2,4)},
+ {name:'訓練中心招待交接記錄',html:()=>`<h2 class="fh">訓練中心招待交接記錄</h2>`+fTbl(['日期／班次','生活組','學號','姓名','抵達時間','離去時間','禱告心得／備註'],[['例：11/23（五）#1','六','18F160','練慕主','0548','0804','']],16,{rh:14,w:['17%','8%','10%','10%','9%','9%']})},
+ {name:'招待服事備忘記錄',html:()=>`<h2 class="fh">招待服事備忘記錄</h2>`+fTbl(['日期／班次','姓名','備忘記錄','物品交接記錄'],[],13,{rh:18.5,w:['16%','13%','42%']})},
+ {name:'學員請假外出記錄',html:()=>`<h2 class="fh">學員請假外出記錄</h2>`+fTbl(['姓名','學號','請假起始與結束','實際離開','值班招待','實際返回','值班招待'],[['例：曾愛主','23S123','2/13 1000－2/13 1115','2/13 1008','(#3)曹練靈','2/13 1113','(#3)曹練靈'],['例：何喜樂','23S199','3/1 1000－3/1 1100','3/1 1002','(#3)曾愛主','3/1 1102<br>（補請上則 1112）','(#3)曾愛主']],12,{rh:16,w:['12%','10%','20%','12%','14%','18%']})},
+ {name:'掛號包裹記錄表',html:()=>`<h2 class="fh">掛號包裹記錄表</h2>`+fTbl(['序號','收件日期／時間','收件號碼','值班招待','收件人','簽收（日期／時間）'],[['例','5/21 0900','930134','吳保羅','提摩太','提摩太（5/21 1600）']],25,{rh:9,num:true,w:['7%','19%','15%','15%','15%']})},
+ {name:'學員晚歸記錄表',per:'橫式',land:true,html:()=>{const D=['週一','週二','週三','週四','週五','週六','主日'];
+  const rows=Array.from({length:20},(_,i)=>`<tr><td>${i+1}</td>${i===0?'<td class="fexc">例：19F040</td><td class="fexc">2140/FTA2</td>':'<td></td><td></td>'}${'<td></td><td></td>'.repeat(6)}</tr>`).join('');
+  return `<h2 class="fh">全時間訓練中心學員晚歸記錄表（W${fL(14)}）</h2><table class="ftb fsm2" style="--rh:7.4mm"><tr><th rowspan="2" style="width:4%"></th>${D.map(d=>`<th colspan="2">${d}　　／　　</th>`).join('')}</tr><tr>${D.map(()=>'<th>學號</th><th>返回時間/FTAn</th>').join('')}</tr>${rows}</table>`;}},
+ {name:'飯食留餐表',per:'每頁 8 張',html:()=>fGrid(`<div class="ft">飯食留餐表</div>
+  <div class="fl">　　月　　日　　${fBox}早餐　${fBox}中餐　${fBox}晚餐</div>
+  <div class="fl">用餐者：${fL(26)}　留餐者：${fL(26)}</div>
+  <div class="fl">事由：${fBox}生病　${fBox}陪晨興　${fBox}出${fL(18)}服事</div>
+  <div class="fl">輔訓簽名：${fL(40)}</div>
+  <div class="fsm">備註：當餐飯食服事結束，若還沒有用餐，請飯食組組長，將其清理，將此表單交給輔訓。</div>`,2,4,'fcb')},
+ {name:'寢室檢查單（哦！主耶穌）',per:'每頁 6 張',html:()=>fGrid(`<div class="ft" style="font-size:12pt">哦！主耶穌</div><div style="text-align:center;font-size:8.5pt">～回到靈裏接受指教～</div>
+  <div class="fl">日期：${fL(30)}</div>
+  <div class="fl"><b>性缺</b></div>
+  <div class="fl">${fBox}遺留物：A${fL(14)}／B${fL(14)}</div>
+  <div class="fl fi">C${fL(14)}／D${fL(14)}</div>
+  <div class="fl fi">E${fL(14)}／F${fL(14)}　公共${fL(12)}</div>
+  <div class="fl">${fBox}房門未打開。</div>
+  <div class="fl">${fBox}水電未關（冷氣／抽風機／電燈／水龍頭）</div>
+  <div class="fl">${fBox}窗簾未綁好。　${fBox}椅子未靠齊。</div>
+  <div class="fl"><b>提醒</b></div>
+  <div class="fl">${fBox}馬桶蓋未掀開。</div>
+  <div class="fl">${fBox}廁所門未開／關（開冷氣時）。</div>
+  <div class="fl">${fBox}窗戶未開／關（包括廁所）。</div>
+  <div class="fl">${fBox}衣櫃／鞋櫃／洗手台下方置物櫃／聖經包櫃未關好。</div>
+  <div class="fl">${fBox}冷暖氣溫設定不符標準。</div>
+  <div class="fl">${fBox}其他：${fL(40)}</div>
+  <div style="text-align:center;font-weight:700">感謝主，願你喜樂！</div>`,2,3,'fcx')},
+ {name:'訓練中心藥品擺放申請單',per:'每頁 24 張',html:()=>fGrid(`<div class="ft" style="font-size:9pt">訓練中心藥品擺放申請單</div>
+  <div class="fl">學員：</div><div class="fl">品名：</div><div class="fl">用途：</div><div class="fl">擺放起訖日期：</div><div class="fl">輔訓簽名：</div>
+  <div class="fsm">＊請緊貼於瓶罐上，才能置於文具櫃或食物櫃。</div>`,3,8,'fcx')},
+ {name:'已婚外宿假實行細則／申請表',html:()=>{const tb=`<table class="ftb" style="--rh:16mm"><tr><th>姓名</th><th>申請時段（一）</th><th>申請時段（二）</th><th>外宿地點</th><th>聯絡電話</th></tr><tr><td></td><td></td><td></td><td></td><td></td></tr></table>`;
+  const sg=`<div class="fl" style="margin-top:4mm;text-align:right">輔訓：${fL(40)}　　教師：${fL(40)}</div>`;
+  return `<h2 class="fh">已婚外宿假實行細則</h2><div class="fdoc">
+  <h3>壹　實行負擔</h3><p>已婚學員在不影響訓練、開展和配搭的原則下，需在正確的人性裏顧到<b>配偶與孩子</b>，學習在家中活出神人生活的榜樣。</p>
+  <h3>貳　實施細則</h3><p>一、每週六、日以不影響開展、配搭及召會生活為原則，可外宿與配偶和孩子相聚（若有訓練行動，則依照訓練交通停止外宿），週一中午 1230 收假（僅限雙北地區）。另外，若週五晚上因特殊原因需外宿者，需按每週另外交通申請。</p><p>二、請假者須填寫已婚外宿申請單。</p>
+  <h3>參　申請方式</h3><p>開訓時提出申請，並由輔訓與教師審核並簽名。</p></div>
+  <h3 class="fh3">已婚外宿假申請表（收執聯）</h3>${tb}<div class="fsm">＊請學員妥善保管直到學期結束。</div>${sg}
+  <div class="fcut">✂ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -</div>
+  <h3 class="fh3">已婚外宿假申請表（繳交聯）</h3>${tb}${sg}`;}},
+ {name:'學員外宿申請表',html:()=>`<h2 class="fh" style="margin-bottom:0">臺灣福音工作全時間訓練</h2><h2 class="fh">學員外宿申請表　<span style="font-size:11pt;font-weight:400">填表日期${fL(30)}</span></h2>
+  <div class="fdoc" style="font-size:12pt;line-height:2.4"><div>一、申請事由：${fL(130)}</div><div>　　申請人：${fL(60)}</div>
+  <div>二、請假時間：　　　年　　　月　　　日　至　　　年　　　月　　　日</div><div>三、詳細行程：</div></div>
+  <table class="ftb" style="--rh:22mm"><tr><th style="width:16%">行程＼日期</th><th>　月　日（五）</th><th>　月　日（六）</th><th>　月　日（日）</th></tr>
+  ${['上午','下午','晚上','聯絡人','連絡電話','聯絡地址'].map((t,i)=>`<tr${i>2?' style="--rh:12mm"':''}><th>${t}</th><td></td><td></td><td></td></tr>`).join('')}</table>
+  <div class="fdoc" style="font-size:12pt;line-height:2.6;margin-top:6mm"><div>核准簽名：　輔訓${fL(40)}　　施訓者${fL(40)}</div><div>（核准日期）　　　${fL(40)}　　　　　${fL(40)}</div></div>`},
+ {name:'不跑步／搭乘電梯／替代款皮鞋申請表',per:'每頁 2 張',html:()=>fGrid(`<div class="ft" style="font-size:14pt">訓練學員　${fBox}不跑步　${fBox}搭乘電梯　${fBox}替代款皮鞋　申請表</div>
+  <table class="fk fk2"><tr><th>生活組</th><td>第　　　生活組</td></tr>${['座號','姓名','事由','起訖日期','輔訓簽名','教師簽名'].map(t=>`<tr><th>${t}</th><td></td></tr>`).join('')}</table>`,1,2)},
+ {name:'課程錄音申請表',per:'每頁 10 張',html:()=>fGrid(`<div class="ft">課程錄音申請表</div><table class="fk"><tr><th>姓名</th><td></td><th>生活大組</th><td></td></tr><tr><th>電子信箱</th><td colspan="3"></td></tr><tr><th>課程名稱</th><td colspan="3"></td></tr></table>
+  <div class="fl">申請原因：${fBox}缺課，日期（時間）${fL(30)}</div><div class="fl fi">　　　原因${fL(48)}</div><div class="fl fi">${fBox}複習</div>
+  <table class="fk"><tr><th>輔訓簽名</th><td></td><th>電氣組輔訓簽名</th><td></td></tr></table>`,2,5,'fce')},
+ {name:'寢室點名單',per:'橫式',land:true,html:()=>{const T=['呼求主名','午休','寢室晚禱','就寢'],B=['A','B','C','D','E','F'];
+  const tb=(days,id)=>`<table class="ftb fsm2" style="--rh:7mm"><tr><th rowspan="2" style="width:4%">床號</th>${id?'<th rowspan="2" style="width:7%">學號</th><th rowspan="2" style="width:8%">姓名</th>':''}${days.map(d=>`<th colspan="4">${d}</th>`).join('')}</tr><tr>${days.map(()=>T.map(t=>`<th>${t}</th>`).join('')).join('')}</tr>${B.map(b=>`<tr><th>${b}</th>${id?'<td></td><td></td>':''}${'<td></td>'.repeat(days.length*4)}</tr>`).join('')}</table>`;
+  return `<div class="fl" style="display:flex;justify-content:space-between;align-items:baseline"><span>寢室號碼：${fL(30)}</span><b style="font-size:15pt">寢室點名單</b><span>寢室長姓名：${fL(30)}</span></div>
+  <div class="fsm" style="text-align:center">點名時段：呼求主名 0530-0533｜午休 1300｜寢室晚禱 2210｜就寢 2230</div>
+  ${tb(['週一','週二','週三'],true)}<div style="height:2mm"></div>${tb(['週四','週五','週六','主日'],false)}
+  <div class="f2c"><div><b>註記符號：</b><br>○ 完成呼求主名；午休、就寢準時躺平；寢室晚禱準時於寢室坐下<br>／○ 午休抵達指定場地讀書<br>N 完成分鐘數（僅呼求主名）　／N 遲到分鐘數　X 曠課<br>RL／○ 或 RLA／○（寢室長或代理寢室長，僅午休和就寢，因填寫寢點單而在就寢時間後纔躺平）<br>FL（樓長或代理樓長）</div>
+  <div><b>備註：</b><br>（一）若因服事或交通而無法準時抵達寢室，須先與寢室長有交通，並於結束後 10 分鐘內抵達，照實註記。<br>（二）「呼求主名」時段，須下床。<br>（三）已婚外宿者，「寢室晚禱」時段須與配偶晚禱 15 分鐘；並且須回報表上的操練情形給寢室長，所以沒有「婚」這個選項。<br>（四）點名項目與時間，以課表、輔訓或樓長之最新的報告為主。例如，寢室晚禱時段，若在當週課表上為「同伴晚禱 5 分鐘」，則以課表為主，須於就寢前完成。<br>（五）寢室長或代理寢室長，須於就寢時間後 1 分鐘內躺平。<br>（六）主日請填當週日期；主日的寢室晚禱與就寢的點名情形，請填上週主日的情形。</div></div>`;}},
+];
+function FMS(){const st=S.settings;if(!st.formPrint)st.formPrint={};return st.formPrint;} // 每張表單記住要印幾頁
+let fmPrev=-1;
+function renderForms(){const fp=FMS();
+  $('#fmBody').innerHTML=`<div class="bar"><b>各項表單列印</b><span style="flex:1"></span><button class="b" data-act="fmAll">全選</button><button class="b" data-act="fmNone">全不選</button><button class="b primary" data-act="fmPrintSel">列印勾選的表單</button></div>
+  <div style="font-size:12px;color:#777;margin:4px 0 8px">勾選要印的表單、填要印幾頁（一頁印多張的小單，會照原本的張數排滿一頁、有虛線可以裁切）。按「預覽」看樣子。</div>
+  <table class="fm"><tr><th>印</th><th>序號</th><th>表單</th><th>排法</th><th>頁數</th><th></th></tr>${FORMS.map((f,i)=>{const o=fp[i]||{};return `<tr><td><input type="checkbox" data-fmck="${i}" ${o.on?'checked':''}></td><td>${i+1}</td><td class="l">${esc(f.name)}</td><td>${f.per||'整頁'}</td><td><input type="number" min="1" max="50" class="q" data-fmn="${i}" value="${o.n||1}" style="width:54px"></td><td><button class="b" data-act="fmPrev" data-i="${i}">預覽</button> <button class="b" data-act="fmPrint" data-i="${i}">列印</button></td></tr>`;}).join('')}</table>
+  <div id="fmPrevBox">${fmPrev>=0?`<h3>預覽：${esc(FORMS[fmPrev].name)}</h3><div class="fpv">${fPage(FORMS[fmPrev].html(),FORMS[fmPrev].land)}</div>`:''}</div>`;}
+function fmPrint(list){const fp=FMS();const pages=[];list.forEach(i=>{const f=FORMS[i],n=Math.max(1,Math.min(50,+(fp[i]&&fp[i].n)||1)),pg=fPage(f.html(),f.land);for(let k=0;k<n;k++)pages.push(pg);});
+  if(!pages.length){note('請先勾選要印的表單。');return;}
+  const doc=b=>`<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>${list.length===1?esc(FORMS[list[0]].name):'各項表單'}</title></head><body>${b}</body></html>`;
+  if(isMobilePrint()){openPrint(doc(pages[0]),pages.slice(1).map(doc));return;}
+  openPrint(doc(pages.join('')));}
 /* ---- 貼表、公布組別輪值 ---- */
 function PT(){const st=S.settings;if(!st.post)st.post={w1:addDays('2026-12-07',-19*7),from:3,to:20,people:'',weeks:{}};return st.post;}
 const weekNo=start=>Math.floor(dayDiff(start,PT().w1)/7)+1;
@@ -2201,7 +2312,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v69';
+const APP_VER='rota-v70';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2276,7 +2387,7 @@ function renderSettings(){
   </div>`;
 }
 function renderVision(){const e=$('#vision');if(e)e.textContent=(S.settings&&S.settings.vision)||'';}
-function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
+function renderAll(){renderVision();renderWeek();const t=document.querySelector('nav .on')?.dataset.tab;if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='forms')renderForms();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();}
 const HELP={
  week:['本週排表',`每週排飯食、幫廚、招待的地方。
 <ul><li><b>A− ／ A＋</b>（右上角）：把整個畫面縮小／放大，每台手機、電腦各自記住自己的大小，不會影響別人。</li>
@@ -2312,6 +2423,8 @@ const HELP={
  arc:['學期留檔',`把這學期每週的表上傳留存，下學期可以參考。
 <ul><li><b>＋ 上傳留檔</b>：可一次選多個檔（照片、PDF、Excel）。檔名有週次或日期會自動選好週次。</li>
 <li>每個檔案可以<b>打開</b>、<b>下載</b>、改週次或<b>刪</b>。</li></ul>`],
+ forms:['表單列印',`招待、寢室、請假等 14 種空白表單，排好 A4 可以直接列印。
+<ul><li>勾選要印的表單、填<b>頁數</b>，按<b>列印勾選的表單</b>一次印出。</li><li>每一列的<b>列印</b>只印那一張；<b>預覽</b>先看樣子。</li><li>小單（物品保管、留餐、藥品擺放等）一頁排好多張，沿虛線裁切。晚歸記錄表、寢室點名單是橫式。</li><li>勾選和頁數會記住，大家都看得到。</li></ul>`],
  handover:['交接職責',`行政組的交接說明和每週表單確認清單。
 <ul><li><b>編輯文字內容</b>：修改交接說明。</li><li>表單清單每週打勾確認；<b>＋ 新增</b>、<b>✕</b> 增刪項目。</li><li><b>列印交接職責</b>。</li></ul>`],
  roster:['學員名單',`所有學員的資料，排表規則都靠這裡。
@@ -2332,7 +2445,7 @@ setTimeout(()=>{const t=document.querySelector('nav .on')?.dataset.tab||'week';h
 function switchTab(t){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+t));
-  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
+  if(t==='week')renderWeek();if(t==='print')renderPrint();if(t==='lookup')renderLookup();if(t==='groups')renderGroups();if(t==='hist')renderHist();if(t==='post')renderPost();if(t==='handover')renderHandover();if(t==='forms')renderForms();if(t==='acts')renderActs();if(t==='arc')renderArc();if(t==='roster')renderRoster();if(t==='settings')renderSettings();
   setTimeout(()=>helpFirst(t),300);
 }
 
@@ -2530,6 +2643,10 @@ function act(a,el){
    case 'hoCancel':hoEdit=false;renderHandover();break;
    case 'hoSave':HO().text=$('#hoText').value;hoEdit=false;save();renderHandover();break;
    case 'hoPrint':openPrint(hoPrintDoc());break;
+   case 'fmPrev':fmPrev=+el.dataset.i;renderForms();setTimeout(()=>$('#fmPrevBox').scrollIntoView({behavior:'smooth'}),50);break;
+   case 'fmPrint':fmPrint([+el.dataset.i]);break;
+   case 'fmPrintSel':fmPrint(FORMS.map((f,i)=>i).filter(i=>FMS()[i]&&FMS()[i].on));break;
+   case 'fmAll':case 'fmNone':{const fp=FMS();FORMS.forEach((f,i)=>{fp[i]=Object.assign({},fp[i],{on:el.dataset.act==='fmAll'});});save();renderForms();break;}
    case 'hoDel':{const h=HO(),i=+el.dataset.i;ask(`刪除「${h.forms[i].name}」？`).then(y=>{if(!y)return;h.forms.splice(i,1);h.checks={};save();renderHandover();});break;}
    case 'hoAdd':{const nm=($('#hoNew').value||'').trim();if(!nm)break;const h=HO(),cat=$('#hoCat').value;let at=h.forms.map(f=>f.cat).lastIndexOf(cat);at=at<0?h.forms.length:at+1;h.forms.splice(at,0,{cat,name:nm,qty:'',place:'',note:''});h.checks={};save();renderHandover();break;}
    case 'ptPrint':openPrint(ptPrintDoc());break;
@@ -2581,6 +2698,7 @@ document.addEventListener('change',e=>{
   }
   if(el.dataset.set){S.settings[el.dataset.set]=el.type==='checkbox'?el.checked:el.value;if(el.dataset.set==='mentoring'&&el.checked){const w=cur();w.cfg.flags=w.cfg.flags||{};w.cfg.flags.host2=true;note('期初帶領：本週招待改成每班 2 位（一期＋二期）。不需要時在「本週設定」取消「招待每班 2 位」。');}save();if(el.dataset.set==='vision')renderVision();return;}
   if(el.dataset.ho){HO().forms[+el.dataset.i][el.dataset.ho]=el.value;save();return;}
+  if(el.dataset.fmck!==undefined||el.dataset.fmn!==undefined){const fp=FMS(),i=el.dataset.fmck??el.dataset.fmn;fp[i]=Object.assign({},fp[i]);if(el.dataset.fmck!==undefined)fp[i].on=el.checked;else fp[i].n=Math.max(1,Math.min(50,parseInt(el.value)||1));save();return;}
   if(el.dataset.hock!==undefined){const h=HO(),k=cur().start;h.checks[k]=h.checks[k]||{};h.checks[k][el.dataset.hock]=el.checked;save();renderHandover();return;}
   if(el.id==='pkNames'&&PK){PK.names=el.checked;PK.cap=el.checked?99:PK.cap0;PK.sel=el.checked?(nameIds(cur(),PK.d,PK.i).slice()):cur().meals[PK.d][PK.i].slice();renderPicker();return;}
   if(el.dataset.sem){semSet(el);return;}
