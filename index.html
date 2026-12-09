@@ -257,7 +257,7 @@ table.sg .stm{font-size:11px;color:#333}
 .fk{width:100%;border-collapse:collapse;flex:1}.fk th,.fk td{border:1px solid #000;padding:0 2px;font-size:8.5pt;text-align:left}.fk th{white-space:nowrap;font-weight:600;background:#f2f2f2;width:1%}
 .fk2 th{width:22%;font-size:12pt}.fk2 td{font-size:12pt}
 .fp .fl{font-size:9pt;line-height:1.5;white-space:nowrap}.fp .fi{padding-left:5mm}
-.fp .fsm{font-size:7.5pt;line-height:1.35}.fp .fcx{padding:1.5mm 2.5mm;gap:0;justify-content:space-evenly}.fp .fcb,.fp .fce{justify-content:space-evenly}.fp .fce .fk{flex:0 0 auto}.fp .fce .fk th,.fp .fce .fk td{font-size:9pt;height:6mm}.fp .fce .fl{font-size:9.5pt}.fp .fcb .fl{font-size:10.5pt}.fp .fcb .ft{font-size:13pt}.fp .fcb .fsm{font-size:8.5pt}.fp .fcb .fk th,.fp .fcb .fk td{font-size:10pt;height:7.5mm}.fp .fcx .fl{font-size:8.5pt;line-height:1.38}.fp .fcx .fsm{font-size:6.5pt;line-height:1.25}
+.fp .fsm{font-size:7.5pt;line-height:1.35}.fp .fcx{padding:1.5mm 2.5mm;gap:0;justify-content:space-evenly}.fp .fck{padding:3mm 3mm;gap:0;justify-content:space-evenly}.fp .fck .fl{font-size:9.5pt;line-height:1.45;white-space:normal;padding-left:1.1em;text-indent:-1.1em}.fp .fck .fi{padding-left:2.6em}.fp .fcb,.fp .fce{justify-content:space-evenly}.fp .fce .fk{flex:0 0 auto}.fp .fce .fk th,.fp .fce .fk td{font-size:9pt;height:6mm}.fp .fce .fl{font-size:9.5pt}.fp .fcb .fl{font-size:10.5pt}.fp .fcb .ft{font-size:13pt}.fp .fcb .fsm{font-size:8.5pt}.fp .fcb .fk th,.fp .fcb .fk td{font-size:10pt;height:7.5mm}.fp .fcx .fl{font-size:8.5pt;line-height:1.38}.fp .fcx .fsm{font-size:6.5pt;line-height:1.25}
 .fbl{display:inline-block;border-bottom:1px solid #000;height:1em;vertical-align:-2px}
 .fdoc{font-size:11pt;line-height:1.7}.fdoc h3{font-size:12pt;margin:3mm 0 1mm}.fdoc p{margin:0 0 1mm}
 .fv2{display:flex;flex-direction:column;height:100%}.fvw{flex:1;position:relative;border-bottom:1px dashed #888}.fvw+.fvw{border-bottom:none}
@@ -1682,7 +1682,8 @@ const FORMS=[
   <div class="fl"><b>性缺</b></div>
   <div class="fl">${fBox}遺留物：A${fL(14)}／B${fL(14)}</div>
   <div class="fl fi">C${fL(14)}／D${fL(14)}</div>
-  <div class="fl fi">E${fL(14)}／F${fL(14)}　公共${fL(12)}</div>
+  <div class="fl fi">E${fL(14)}／F${fL(14)}</div>
+  <div class="fl fi">公共${fL(20)}</div>
   <div class="fl">${fBox}房門未打開。</div>
   <div class="fl">${fBox}水電未關（冷氣／抽風機／電燈／水龍頭）</div>
   <div class="fl">${fBox}窗簾未綁好。　${fBox}椅子未靠齊。</div>
@@ -1693,7 +1694,7 @@ const FORMS=[
   <div class="fl">${fBox}衣櫃／鞋櫃／洗手台下方置物櫃／聖經包櫃未關好。</div>
   <div class="fl">${fBox}冷暖氣溫設定不符標準。</div>
   <div class="fl">${fBox}其他：${fL(40)}</div>
-  <div style="text-align:center;font-weight:700">感謝主，願你喜樂！</div>`,2,3,'fcx')},
+  <div style="text-align:center;font-weight:700">感謝主，願你喜樂！</div>`,3,2,'fck')},
  {name:'訓練中心藥品擺放申請單',per:'每頁 24 張',html:()=>fGrid(`<div class="ft" style="font-size:9pt">訓練中心藥品擺放申請單</div>
   <div class="fl">學員：</div><div class="fl">品名：</div><div class="fl">用途：</div><div class="fl">擺放起訖日期：</div><div class="fl">輔訓簽名：</div>
   <div class="fsm">＊請緊貼於瓶罐上，才能置於文具櫃或食物櫃。</div>`,3,8,'fcx')},
@@ -2330,7 +2331,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v73';
+const APP_VER='rota-v74';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
