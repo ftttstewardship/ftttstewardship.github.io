@@ -261,7 +261,7 @@ table.sg .stm{font-size:11px;color:#333}
 .fbl{display:inline-block;border-bottom:1px solid #000;height:1em;vertical-align:-2px}
 .fdoc{font-size:11pt;line-height:1.7}.fdoc h3{font-size:12pt;margin:3mm 0 1mm}.fdoc p{margin:0 0 1mm}
 .fv2{display:flex;flex-direction:column;height:100%}.fvw{flex:1;position:relative;border-bottom:1px dashed #888}.fvw+.fvw{border-bottom:none}
-.fv{position:absolute;left:7.8mm;top:0;width:139mm;height:182mm;transform-origin:0 0;transform:translateX(178.4mm) rotate(90deg) scale(.98);margin-top:1.6mm;font-size:6.2mm;color:#000}
+.fv{position:absolute;left:6.6mm;top:0;width:139mm;height:182mm;transform-origin:0 0;transform:translateX(174.7mm) rotate(90deg) scale(.96);margin-top:1.5mm;font-size:6.2mm;color:#000}
 .fvc{position:absolute;box-sizing:border-box;border:.35mm solid #000;margin:-.175mm;display:flex;align-items:center;justify-content:center}
 .fvt{writing-mode:vertical-rl;line-height:1.15;letter-spacing:.05em}.fvtop{position:absolute;top:4mm;right:5mm}.fvr .fvtop{right:4mm}
 .fvg{position:absolute;width:6.6mm;text-align:center;line-height:1;transform:translateX(-50%)}
@@ -1647,7 +1647,7 @@ function hoPrintDoc(){
 /* ---- 各項表單列印（14 張空白表單，A4） ---- */
 const fL=(w)=>`<span class="fbl" style="width:${w}mm"></span>`;
 const fBox='☐';
-const fPage=(inner,land,pad)=>`<div class="fp${land?' land':''}"><div class="fin"${pad?` style="padding:${pad}mm"`:''}>${inner}</div></div>`;
+const fPage=(inner,land,pad)=>`<div class="fp${land?' land':''}"><div class="fin"style="padding:${pad??3}mm">${inner}</div></div>`;
 const fGrid=(card,cols,rows,cls='')=>`<div class="fgrid" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">${Array(cols*rows).fill(`<div class="fcard ${cls}">${card}</div>`).join('')}</div>`;
 const fTbl=(heads,ex,n,opt={})=>{const w=opt.w||[];const num=opt.num;
   const hd=`<tr>${heads.map((h,i)=>`<th${w[i]?` style="width:${w[i]}"`:''}>${h}</th>`).join('')}</tr>`;
@@ -2331,7 +2331,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v74';
+const APP_VER='rota-v75';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
