@@ -267,6 +267,8 @@ table.sg .stm{font-size:11px;color:#333}
 .fvg{position:absolute;width:6.6mm;text-align:center;line-height:1;transform:translateX(-50%)}
 .fcut{text-align:center;color:#666;margin:8mm 0 4mm;white-space:nowrap;overflow:hidden}
 .f2c{display:grid;grid-template-columns:1fr 1.4fr;gap:4mm;font-size:7.5pt;line-height:1.4;margin-top:2mm}
+body.stu nav,body.stu main>*:not(#stuView),body.stu #undoBtn,body.stu #helpBtn,body.stu #logoutBtn{display:none!important}
+#stuView{max-width:1100px;margin:0 auto}#stuView .stuhead{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 8px}#stuView .stuwk{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}#stuView h3{margin:16px 0 4px}
 #tourOv{position:fixed;inset:0;z-index:60}
 #tourOv .tspot{position:fixed;border-radius:10px;box-shadow:0 0 0 200vmax rgba(10,15,25,.66);outline:3px solid #ffd36b;transition:all .25s ease;pointer-events:none}
 #tourOv .ttip{position:fixed;width:min(330px,calc(100vw - 16px));box-sizing:border-box;background:#fff;color:#222;border-radius:12px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:15px;line-height:1.6;transition:top .25s,left .25s}
@@ -638,11 +640,89 @@ async function admSwitch(){if(!ADMIN)return;let codes;try{codes=await admCodes(a
   if(!await cloudFlush()&&!await ask('剛剛的修改還沒存到雲端（可能沒有網路）。\n現在切換，這些修改會不見。確定要切換嗎？'))return;
   try{localStorage.setItem('rotaAdmGrade',g);localStorage.removeItem(LS_KEY);}catch(e){}location.reload();}
 async function gradeCreate(code){const sd=seed();await FB.doc('rota/'+await sha256('rota|'+code)).set({data:JSON.stringify({settings:sd.settings,members:sd.members}),at:Date.now()});}
+/* ---- 學員查詢：行政組按「標記為已公告」時發布；學員用學號＋姓名看自己的服事和整週的表 ---- */
+// 每位學員一份上鎖的資料（只有輸入正確學號＋姓名才打得開），整週的表另外上鎖；網頁和雲端都看不到名單
+let STU=null;
+const b64e=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s);};
+const b64d=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+const stuNorm=(sid,name)=>[String(sid||'').replace(/\s/g,'').toUpperCase(),String(name||'').replace(/\s/g,'')];
+async function gz(t){return new Uint8Array(await new Response(new Blob([new TextEncoder().encode(t)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());}
+async function gunz(u){return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text();}
+async function aesKey(raw){return crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);}
+async function sealT(key,text){const iv=crypto.getRandomValues(new Uint8Array(12));const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,await gz(text)));return JSON.stringify({i:b64e(iv),c:b64e(c)});}
+async function openT(key,s){const o=JSON.parse(s);return gunz(new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(o.i)},key,b64d(o.c))));}
+async function stuKey(sid,name){const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('stu|'+sid+'|'+name),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:new TextEncoder().encode('ftttstewardship-stu'),iterations:60000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
+const stuDocId=(sid,name)=>sha256('stuid|'+sid+'|'+name);
+const rnd=n=>b64e(crypto.getRandomValues(new Uint8Array(n)));
+async function stuPublish(){
+  if(!(FB&&fbKey)){note('要先連上雲端，學員才看得到。這次只在這台標記為已公告。');return;}
+  const st=S.settings;st.pub=st.pub||{};
+  const pubW=S.weeks.filter(w=>w.published).sort((a,b)=>a.start<b.start?-1:1).slice(-2); // 最近公告的兩週
+  if(!pubW.length)return;
+  setSync('☁ 發布給學員中…');
+  try{
+    const wk=[];
+    for(const w of pubW){const p=st.pub[w.start]=st.pub[w.start]||{r:rnd(18),k:rnd(32)};
+      const html=sheetHTML(w,false,null);
+      await FB.doc('rota/'+await sha256('pubT|'+p.r)).set({data:await sealT(await aesKey(b64d(p.k)),html),at:Date.now()});
+      wk.push({w,p});}
+    save();
+    const ms=S.members.filter(m=>m.sid&&m.name);let n=0,batch=FB.batch(),inB=0;
+    for(const m of ms){const [sid,name]=stuNorm(m.sid,m.name);
+      const body={name:m.name,group:m.group||'',grade:GRADE_CUR||'',at:Date.now(),weeks:wk.map(({w,p})=>({start:w.start,label:`${wkPre(w.start)}${ymd(w.start)} ～ ${md(addDays(w.start,6))}`,r:p.r,k:p.k,du:dutiesOf(w,m).map(x=>({d:x.d,k:x.k,t:x.t}))}))};
+      batch.set(FB.doc('rota/'+await stuDocId(sid,name)),{data:await sealT(await stuKey(sid,name),JSON.stringify(body)),at:Date.now()});n++;
+      if(++inB>=200){await batch.commit();batch=FB.batch();inB=0;}}
+    if(inB)await batch.commit();
+    const miss=S.members.filter(m=>!m.sid).length;
+    setSync('☁ 已和雲端同步');
+    note(`已發布給學員：${n} 位學員可以用「學號＋姓名」查看自己的服事和整週的表。${miss?`\n名單裡有 ${miss} 位沒有學號，查不到，請到「學員名單」補上學號再按一次「標記為已公告」。`:''}`);
+  }catch(e){setSync('☁ 發布失敗');note('發布給學員失敗，請確認網路後再按一次「標記為已公告」。');}
+}
+async function askRole(){
+  const a=await confirmBox('<b style="font-size:17px">你是行政組嗎？</b><div style="margin-top:6px;color:#555">行政組輸入通關碼可以排表；學員輸入學號、姓名，可以看到這週的表和自己的服事。</div>',[['adm','是，我是行政組'],['stu','不是，我是學員']]);
+  return a;}
+async function stuAsk(msg){
+  const a=await confirmBox(`${msg?`<div style="color:#a01010;margin-bottom:6px">${esc(msg)}</div>`:''}<b style="font-size:16px">學員查詢</b><div style="margin:8px 0 4px">學號</div><input type="text" id="stuSid" style="width:100%;font-size:16px;text-transform:uppercase" autocomplete="off" placeholder="例如 26F012"><div style="margin:8px 0 4px">姓名</div><input type="text" id="stuName" style="width:100%;font-size:16px" autocomplete="off">`,[['ok','查詢'],['back','我是行政組']]);
+  return a==='ok'?stuNorm($('#stuSid')?.value,$('#stuName')?.value):a==='back'?'adm':null;}
+async function stuLoad(sid,name){
+  const d=await FB.doc('rota/'+await stuDocId(sid,name)).get();if(!d.exists)return null;
+  try{return JSON.parse(await openT(await stuKey(sid,name),d.data().data));}catch(e){return null;}}
+async function stuStart(saved){ // 回傳 'adm' 代表改走行政組通關碼
+  document.body.classList.add('stu');let msg='';
+  for(;;){
+    let sid,name;
+    if(saved){[sid,name]=saved;saved=null;}else{const r=await stuAsk(msg);if(r==='adm'){document.body.classList.remove('stu');try{localStorage.removeItem('rotaStu');}catch(e){}return 'adm';}if(!r||!r[0]||!r[1]){msg='請輸入學號和姓名。';continue;}[sid,name]=r;}
+    setSync('☁ 查詢中…');let me;try{me=await stuLoad(sid,name);}catch(e){setSync('');msg='連不到雲端，請確認網路後再試一次。';continue;}
+    if(!me){setSync('');try{localStorage.removeItem('rotaStu');}catch(e){}msg='找不到：請確認學號、姓名有沒有打錯；或是行政組還沒公告這週的表。';continue;}
+    try{localStorage.setItem('rotaStu',JSON.stringify([sid,name]));}catch(e){}
+    STU={sid,name,me,wi:0};
+    const today=new Date();const idx=me.weeks.findIndex(x=>{const s=new Date(x.start+'T00:00:00');return today>=s&&today<new Date(s.getTime()+7*864e5);});STU.wi=idx>=0?idx:me.weeks.length-1;
+    setSync('');stuRender();return 'stu';}
+}
+async function stuRender(){
+  const me=STU.me,x=me.weeks[STU.wi];let box=$('#stuView');
+  if(!box){box=document.createElement('section');box.id='stuView';document.querySelector('main').appendChild(box);}
+  const du=x?x.du:[];
+  box.innerHTML=`<div class="stuhead"><div><b style="font-size:19px">${esc(me.name)}</b>　${me.group?esc(me.group)+'組':''}${me.grade?'　'+esc(me.grade):''}</div><span style="flex:1"></span><button class="b" data-act="stuReload">重新整理</button><button class="b" data-act="stuOut">換人／登出</button></div>
+   ${me.weeks.length>1?`<div class="stuwk">${me.weeks.map((w,i)=>`<button class="b ${i===STU.wi?'primary':''}" data-act="stuWk" data-i="${i}">${esc(w.label)}</button>`).join('')}</div>`:''}
+   <h3>${x?esc(x.label):''}　我的服事</h3>
+   <div class="lkp">${du.length?`<table>${du.map(y=>`<tr><td class="k">週${DAYS[y.d]}<br><span style="font-weight:400;font-size:12px">${md(addDays(x.start,y.d))}</span></td><td><b>${y.k}</b>　${esc(y.t)}</td></tr>`).join('')}</table>`:'<div class="none">這一週沒有排到服事。</div>'}</div>
+   <h3>整週的表</h3><div class="sheetwrap"><div id="stuSheet">載入中…</div></div>`;
+  if(!x)return;
+  try{const d=await FB.doc('rota/'+await sha256('pubT|'+x.r)).get();$('#stuSheet').innerHTML=d.exists?await openT(await aesKey(b64d(x.k)),d.data().data):'這一週的表還沒公告。';}
+  catch(e){$('#stuSheet').textContent='表載入失敗，請按「重新整理」。';}
+}
+async function stuReload(){setSync('☁ 查詢中…');try{const me=await stuLoad(STU.sid,STU.name);if(me){const k=STU.me.weeks[STU.wi]?.start;STU.me=me;const i=me.weeks.findIndex(w=>w.start===k);STU.wi=i>=0?i:me.weeks.length-1;}}catch(e){}setSync('');stuRender();}
+async function stuOut(){if(!await ask('要登出嗎？下次要重新輸入學號、姓名（或改用行政組通關碼）。'))return;try{localStorage.removeItem('rotaStu');}catch(e){}location.reload();}
 async function fbInit(){
   if(!(window.firebase&&window.FIREBASE_CONFIG&&window.crypto&&crypto.subtle))return;
   try{const app=(firebase.apps||[]).find(a=>a.name==='rota')||firebase.initializeApp(window.FIREBASE_CONFIG,'rota');FB=app.firestore();}catch(e){FB=null;return;}
   setSync('☁ 連線中…');
   let pass=await passGet(),admP='';
+  if(!pass){let saved=null;try{saved=JSON.parse(localStorage.getItem('rotaStu')||'null');}catch(e){}
+    const role=saved?'stu':await askRole();
+    if(role==='stu'&&await stuStart(saved)==='stu')return;}
   for(;;){
     if(!pass){admP='';pass=await askPass('請輸入排表通行碼（問負責的管家）：');if(!pass)continue;}
     if(!admP&&await isAdm(pass)){let codes;try{codes=await admCodes(pass);}catch(e){pass='';continue;}
@@ -2335,7 +2415,7 @@ function renderRosterTbl(){const TEAMS_ALL=allTeams();
   if(!rows.length)html+=`<tr><td colspan="17" style="color:#777;padding:14px">找不到符合的人。</td></tr>`;
   $('#rosterTbl').innerHTML=html+'</table>';
 }
-const APP_VER='rota-v76';
+const APP_VER='rota-v77';
 function cloudInfoHTML(){
   const arc=(S.settings.archive||[]).length,mem=S.members.length,wk=S.weeks.length;
   return `${FB&&fbKey?`<span style="color:#1b7a3a">已連上雲端</span>　通行碼：<b id="passShow">●●●●</b> <button class="b" data-act="passReveal" style="padding:2px 8px">顯示</button>`:'<span style="color:#c01818">沒有連上雲端（資料只在這台裝置）</span>'}
@@ -2424,7 +2504,7 @@ const HELP={
 <li><b>清除未鎖定的格子／全部解鎖</b>：重排前清空或解除鎖定。</li>
 <li><b>組別表點名字</b>：標記<b>隔離</b>（紅）或<b>請假</b>（黃），可選哪幾天、哪些時段；藍底＝樓長。最下列顯示各組可用人數。</li>
 <li><b>下方檢查清單</b>：紅字是一定要改的問題，點一下會跳到那一格。</li>
-<li><b>標記為已公告</b>：公告後按，避免之後不小心改到。</li></ul>`],
+<li><b>標記為已公告</b>：公告後按，避免之後不小心改到；同時<b>發布給學員</b>，學員輸入學號＋姓名就能看到這週的表和自己的服事（之後有改，再按一次就會更新）。</li></ul>`],
  print:['列印預覽',`看列印出來的樣子。
 <ul><li><b>列印輪值表</b>：飯食、組別、幫廚、招待那一張。</li><li><b>列印幫廚簽到表</b>：第二張簽到用。</li><li><b>兩張都列印</b>：一次印兩張。</li></ul>手機上可以直接分享成 PDF。`],
  lookup:['查詢名字',`輸入名字，看這個人本週（和最近幾週）被排了哪些服事，學員來問時用。`],
@@ -2515,7 +2595,7 @@ function tourEnd(){
   document.removeEventListener('keydown',TR.key);window.removeEventListener('resize',TR.re);window.removeEventListener('scroll',TR.re,true);
   $('#tourOv')?.remove();const H=document.documentElement,z=TR.z;TR=null;H.style.zoom=z;applyZoom();window.scrollTo(0,0);
 }
-function tourFirst(n){ // 登入完成、畫面空下來才開始；第一次用這台裝置才自動出現
+function tourFirst(n){if(document.body.classList.contains('stu'))return; // 登入完成、畫面空下來才開始；第一次用這台裝置才自動出現
   n=n||0;const ready=$('#cfm').classList.contains('hidden')&&!PK&&$('#weekSel')&&$('#weekSel').options.length;
   if(!ready){if(n<600)setTimeout(()=>tourFirst(n+1),1000);return;}
   let seen=false;try{seen=!!localStorage.getItem('rotaTour')||!!JSON.parse(localStorage.getItem('rotaHelp')||'{}').week;}catch(e){}
@@ -2690,7 +2770,10 @@ function act(a,el){
    case 'pkStop':askStop=true;closePicker();break;
    case 'clear':ask('清除所有沒有鎖定的格子？').then(y=>y&&ask('確定真的要清除嗎？\n飯食、幫廚、招待所有沒鎖定的格子都會清空。（清錯了可以按「↶ 上一動」復原）')).then(y=>{if(!y)return;clearUnlocked(w,['m','k','h']);save();renderWeek();});break;
    case 'unlock':w.locks={};save();renderWeek();break;
-   case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)});save();renderWeek();break;
+   case 'publish':w.published=clone({meals:w.meals,kitchen:w.kitchen,hosts:w.hosts,hosts2:H2(w)});save();renderWeek();stuPublish();break;
+   case 'stuReload':stuReload();break;
+   case 'stuOut':stuOut();break;
+   case 'stuWk':STU.wi=+el.dataset.i;stuRender();break;
    case 'unpublish':w.published=null;save();renderWeek();break;
    case 'goto':openPicker(el.dataset.k);break;
    case 'absent':absentEdit(el.dataset.ab);break;
